@@ -287,7 +287,8 @@ export class DicePokerRoom extends DurableObject {
       game: stored?.game?.version === RULES_VERSION ? stored.game : null,
       away: stored?.away ?? [null, null],
       lastActive: stored?.lastActive ?? Date.now(),
-      bot: stored?.bot ?? null,
+      // Fill in anything a bot saved by an older version doesn't have yet.
+      bot: stored?.bot ? { ...newMemory(), ...stored.bot } : null,
     };
   }
 

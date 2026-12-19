@@ -48,7 +48,12 @@ A second lobby option, **Play vs computer**, next to the passcode. Hanna chose S
 - **Betting:** bet for value above ~62% (round 1) / 66% (round 2), pot-sized above 85%; sometimes check a good hand in round 1;
   bluff its weakest hands at a rate that rises against players who fold a lot; call when its chance beats the pot odds plus a small margin,
   calling lighter against players caught bluffing; at most two raises per round.
-- **Reading the player:** counts folds to bets, and round-2 bets that turned out weak at showdown. Kept across rematches.
+- **Against big bets ("bullying", fixed 2026-12-19):** a bet only counts as a sign of strength in proportion to how rarely this player bets,
+  so someone who bets at nearly every chance gets called on pot odds with no safety margin. It also keeps calling with its best
+  P/(P+B) share of hands (×0.9) facing a bet B into a pot P ("minimum defence"). Over 16,000 simulated hands against a player who bets 3× the pot
+  whenever they'd otherwise check, its fold rate dropped from ~60% to ~37% and its gain from ~5.6 to ~8.5 coins/hand;
+  against the previous version of itself it is level (−0.07 coins/hand, within noise).
+- **Reading the player:** counts folds to bets, how often they bet when they can, and round-2 bets that turned out weak at showdown. Kept across rematches.
 - **Not built (Stage 2, if needed):** difficulty levels, and an offline-trained (CFR) strategy.
 
 ## Approaches considered

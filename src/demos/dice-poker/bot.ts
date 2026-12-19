@@ -8,9 +8,12 @@
  *   6^5 = 7,776 outcomes;
  * - before the re-roll, the opponent is modelled as rolling 5 random dice and
  *   locking the dice that give them the best chance of winning.
- * Opponent bets shift that model toward stronger hands, by how often this
- * opponent has been seen bluffing. The bot also bluffs more against players
- * who fold a lot.
+ * Opponent bets shift that model toward stronger hands, but only as much as
+ * this opponent's betting deserves: someone who bets at nearly every chance
+ * can't always be strong. Facing a big bet, the bot also keeps defending with
+ * its best hands in proportion to the bet size (the poker idea of "minimum
+ * defence"), so betting big every hand doesn't make it fold everything. It
+ * bluffs more against players who fold a lot.
  */
 import { applyAction, compareHands, evaluateHand, legalActions, viewFor, type Action, type GameState, type Seat, type SeatView } from "./rules";
 
@@ -119,8 +122,8 @@ interface Model {
   startChance: number[];
   /** Final-strength chances for each starting hand, if they lock greedily. */
   finalFrom: Dist[];
-  /** How good each starting hand is (chance to win), 0..1. */
-  startEquity: number[];
+  /** How good each starting hand is, as a percentile of all starting hands, 0..1. */
+  startPercentile: number[];
   /** How a typical final hand is spread: percentile of each strength level. */
   percentile: number[];
 }
@@ -139,13 +142,20 @@ function getModel(): Model {
   });
   const typical = mix(finalFrom.map((dist, h) => ({ dist, weight: startChance[h] })));
   const startEquity = finalFrom.map((dist) => winChance(dist, typical));
+  const byEquity = HANDS.map((_, h) => h).sort((a, b) => startEquity[a] - startEquity[b]);
+  const startPercentile: number[] = [];
+  let seen = 0;
+  for (const h of byEquity) {
+    startPercentile[h] = seen + startChance[h] / 2;
+    seen += startChance[h];
+  }
   const percentile: number[] = [];
   let below = 0;
   for (let s = 0; s < LEVELS; s++) {
     percentile.push(below + typical[s] / 2);
     below += typical[s];
   }
-  model = { startChance, finalFrom, startEquity, percentile };
+  model = { startChance, finalFrom, startPercentile, percentile };
   return model;
 }
 
@@ -164,16 +174,31 @@ export interface BotMemory {
   /** Hands where the opponent bet in round 2 and showed down, and how many of those were weak. */
   shownBets: number;
   shownBluffs: number;
+  /** Times the opponent could bet or raise, and did. */
+  betChances: number;
+  bets: number;
 }
 
 export function newMemory(): BotMemory {
-  return { handNo: 0, oppAggression: [0, 0], botRaises: [0, 0], facedBets: 0, foldsToBets: 0, shownBets: 0, shownBluffs: 0 };
+  return {
+    handNo: 0,
+    oppAggression: [0, 0],
+    botRaises: [0, 0],
+    facedBets: 0,
+    foldsToBets: 0,
+    shownBets: 0,
+    shownBluffs: 0,
+    betChances: 0,
+    bets: 0,
+  };
 }
 
 /** How often this opponent folds to a bet (starts at about 1 in 3). */
 const foldRate = (m: BotMemory) => (m.foldsToBets + 1) / (m.facedBets + 3);
 /** How often this opponent's bets turn out weak (starts at about 1 in 5). */
 const bluffRate = (m: BotMemory) => (m.shownBluffs + 1) / (m.shownBets + 5);
+/** How often this opponent bets or raises when they can (starts at about 1 in 3). */
+const betRate = (m: BotMemory) => (m.bets + 1) / (m.betChances + 3);
 
 function syncHand(m: BotMemory, handNo: number) {
   if (m.handNo === handNo) return;
@@ -194,7 +219,12 @@ export function observe(m: BotMemory, botSeat: Seat, before: GameState, seat: Se
       if (action.type === "raise") m.botRaises[round]++;
     } else {
       if (action.type === "raise") m.oppAggression[round]++;
-      if (legalActions(before, seat).toCall > 0) {
+      const legal = legalActions(before, seat);
+      if (legal.maxRaise > 0) {
+        m.betChances++;
+        if (action.type === "raise") m.bets++;
+      }
+      if (legal.toCall > 0) {
         m.facedBets++;
         if (action.type === "fold") m.foldsToBets++;
       }
@@ -210,23 +240,27 @@ export function observe(m: BotMemory, botSeat: Seat, before: GameState, seat: Se
 
 // ---------------------------------------------------------------- reading the opponent
 
-/** How much a bet makes a hand of this strength (0..1) more likely: stronger hands bet more often. */
-function betWeight(strength01: number, bets: number, m: BotMemory) {
+/**
+ * How likely a hand at this percentile (0..1) is to have made `bets` bets.
+ * A player who bets a share f of the time is, if honest, betting their top f
+ * of hands; plus their bluffs. The more often they bet, the less a bet says.
+ */
+function betWeight(percentile: number, bets: number, m: BotMemory) {
   if (bets === 0) return 1;
+  const top = betRate(m) ** bets;
+  const honest = 1 / (1 + Math.exp(-(percentile - (1 - top)) / 0.06));
   const b = bluffRate(m);
-  return b + (1 - b) * strength01 ** (1.5 * bets);
+  return b + (1 - b) * honest;
 }
 
-/** Opponent's likely final hand before the re-roll, from their round-1 bets. */
-function opponentBeforeReroll(m: BotMemory): Dist {
+/** Opponent's likely final hand before the re-roll, given they made `bets` bets in round 1. */
+function opponentBeforeReroll(m: BotMemory, bets: number): Dist {
   const md = getModel();
-  return mix(
-    md.finalFrom.map((dist, h) => ({ dist, weight: md.startChance[h] * betWeight(md.startEquity[h], m.oppAggression[0], m) })),
-  );
+  return mix(md.finalFrom.map((dist, h) => ({ dist, weight: md.startChance[h] * betWeight(md.startPercentile[h], bets, m) })));
 }
 
-/** Chance the bot wins once all dice are set, given what the opponent shows and how they bet. */
-function chanceAfterReroll(mine: number[], oppShown: (number | null)[], m: BotMemory): number {
+/** Chance the bot wins once all dice are set, given what the opponent shows and that they made `bets` bets in round 2. */
+function chanceAfterReroll(mine: number[], oppShown: (number | null)[], m: BotMemory, bets: number): number {
   const md = getModel();
   const locked = oppShown.filter((d): d is number => d !== null);
   const me = STRENGTH[handIndex(mine)];
@@ -234,7 +268,7 @@ function chanceAfterReroll(mine: number[], oppShown: (number | null)[], m: BotMe
   let total = 0;
   eachRoll(5 - locked.length, (faces) => {
     const s = STRENGTH[handIndex([...locked, ...faces])];
-    const w = betWeight(md.percentile[s], m.oppAggression[1], m);
+    const w = betWeight(md.percentile[s], bets, m);
     total += w;
     win += w * (me > s ? 1 : me === s ? 0.5 : 0);
   });
@@ -249,18 +283,23 @@ export type Rand = () => number;
 export function chooseAction(v: SeatView, m: BotMemory, rand: Rand = Math.random): Action | null {
   syncHand(m, v.handNo);
   const L = v.legal;
-  if (L.canLock) return { type: "lock", keep: bestLock(v.you.dice, opponentBeforeReroll(m)).keep };
+  if (L.canLock) return { type: "lock", keep: bestLock(v.you.dice, opponentBeforeReroll(m, m.oppAggression[0])).keep };
   if (!L.yourTurn) return null;
 
-  const round = v.round;
-  const chance =
-    round === 1 ? bestLock(v.you.dice, opponentBeforeReroll(m)).chance : chanceAfterReroll(v.you.dice, v.opponent.dice, m);
-  return bet(chance, v, m, rand);
+  // `chance` reads the opponent's bets; `plain` ignores them: how good this hand is against anything they could hold.
+  const odds = (bets: number) =>
+    v.round === 1
+      ? bestLock(v.you.dice, opponentBeforeReroll(m, bets)).chance
+      : chanceAfterReroll(v.you.dice, v.opponent.dice, m, bets);
+  const bets = m.oppAggression[v.round - 1];
+  const chance = odds(bets);
+  const plain = bets ? odds(0) : chance;
+  return bet(chance, plain, v, m, rand);
 }
 
 const clampBet = (n: number, max: number) => Math.max(1, Math.min(max, Math.round(n)));
 
-function bet(chance: number, v: SeatView, m: BotMemory, rand: Rand): Action {
+function bet(chance: number, plain: number, v: SeatView, m: BotMemory, rand: Rand): Action {
   const L = v.legal;
   const pot = v.pot;
   const round = v.round;
@@ -283,9 +322,14 @@ function bet(chance: number, v: SeatView, m: BotMemory, rand: Rand): Action {
     return { type: "raise", amount: clampBet((pot + L.toCall) * 0.75, L.maxRaise) };
   }
   const price = L.toCall / (pot + L.toCall);
-  // Call a bit lighter against an opponent who has been caught bluffing.
-  const margin = 0.04 - (bluffRate(m) - 0.2) * 0.2;
+  // Keep a small safety margin over the pot odds, but drop it against players who bet at most chances
+  // (their bets say little) and call lighter against players who have been caught bluffing.
+  const margin = 0.04 * Math.max(0, 1 - 1.5 * betRate(m)) - (bluffRate(m) - 0.2) * 0.2;
   if (chance >= price + margin) return { type: "call" };
+  // Minimum defence: facing a bet of B into a pot of P, keep calling with the best P/(P+B) of hands
+  // (slightly fewer), so a big bet can't win the pot every time.
+  const defend = ((pot - L.toCall) / pot) * 0.9;
+  if (plain >= 1 - defend) return { type: "call" };
   return { type: "fold" };
 }
 

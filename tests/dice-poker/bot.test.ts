@@ -126,3 +126,62 @@ describe("self-play", () => {
     expect((performance.now() - t) / 20).toBeLessThan(50);
   });
 });
+
+describe("against a bully", () => {
+  /**
+   * A bully who plays like the bot, except that every check becomes a bet of `size` × the pot.
+   * Plays `hands` single hands from fresh 100-coin stacks and reports the bot's average result and
+   * how often it folded when facing a bet bigger than the pot.
+   */
+  function play(size: number, hands: number) {
+    const rand = seeded(5);
+    const roll = () => 1 + Math.floor(rand() * 6);
+    const botMem = newMemory();
+    const bullyMem = newMemory();
+    const bullyRand = seeded(99);
+    let total = 0;
+    let faced = 0;
+    let folded = 0;
+    for (let h = 0; h < hands; h++) {
+      let s = newGame(["Bot", "Bully"], roll);
+      s.handNo = h + 1;
+      s.opener = (h % 2) as Seat;
+      s.toAct = s.opener;
+      while (s.phase !== "handOver") {
+        let seat: Seat = 0;
+        let action = chooseAction(viewFor(s, 0), botMem, rand);
+        if (action) {
+          const v = viewFor(s, 0);
+          if (v.legal.toCall > v.pot - v.legal.toCall) {
+            faced++;
+            if (action.type === "fold") folded++;
+          }
+        } else {
+          seat = 1;
+          const v = viewFor(s, 1);
+          action = chooseAction(v, bullyMem, bullyRand)!;
+          if (action.type === "check" && v.legal.maxRaise > 0) {
+            action = { type: "raise", amount: Math.max(1, Math.min(v.legal.maxRaise, Math.round(v.pot * size))) };
+          }
+        }
+        const after = applyAction(s, seat, action, roll);
+        observe(botMem, 0, s, seat, action, after);
+        observe(bullyMem, 1, s, seat, action, after);
+        s = after;
+      }
+      total += s.stacks[0] - 100;
+    }
+    return { perHand: total / hands, foldShare: folded / faced };
+  }
+
+  // Before the fix the bot folded about 60% of the time to a 3× pot bet; now under 40%.
+  it("keeps calling a fair share of big bets, and bullying it doesn't pay", () => {
+    const r = play(3, 1500);
+    expect(r.foldShare).toBeLessThan(0.5);
+    expect(r.perHand).toBeGreaterThan(0);
+  });
+
+  it("an all-in every time it checks doesn't pay either", () => {
+    expect(play(Infinity, 1500).perHand).toBeGreaterThan(0);
+  });
+});
