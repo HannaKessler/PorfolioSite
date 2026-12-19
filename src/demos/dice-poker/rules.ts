@@ -3,8 +3,8 @@
  *
  * Each hand: both players wager 5 dice and roll them in the open; a betting
  * round ("bet1") decides how many more dice each rolls hidden; a second
- * betting round ("bet2", opened by the other player) raises the stakes
- * without rolling; then the best 5-dice poker hand wins the pot.
+ * betting round ("bet2", opened by the other player) does the same, adding
+ * to the hidden dice; then the best 5-dice poker hand wins the pot.
  */
 
 export const STARTING_STACK = 30;
@@ -255,11 +255,17 @@ function pay(s: GameState, seat: Seat, n: number) {
   s.pot += n;
 }
 
+/** Both players roll the dice they bet this round, hidden. Bets are matched, so the counts are equal. */
+function rollHidden(s: GameState, roll: Roller) {
+  const n = s.roundBets[0];
+  const more = s.phase === "bet2" ? " more" : "";
+  s.hidden = [[...s.hidden[0], ...rollN(n, roll)], [...s.hidden[1], ...rollN(n, roll)]];
+  addLog(s, n ? `Both roll ${n}${more} hidden ${n === 1 ? "die" : "dice"}.` : `No${more} hidden dice this round.`);
+}
+
 function endRound(s: GameState, roll: Roller) {
+  rollHidden(s, roll);
   if (s.phase === "bet1") {
-    const n = s.roundBets[0];
-    s.hidden = [rollN(n, roll), rollN(n, roll)];
-    addLog(s, n ? `Both roll ${n} hidden ${n === 1 ? "die" : "dice"}.` : "No hidden dice this hand.");
     s.phase = "bet2";
     s.roundBets = [0, 0];
     s.acted = [false, false];

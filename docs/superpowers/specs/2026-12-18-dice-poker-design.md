@@ -24,7 +24,7 @@ bench for the mechanic, not a polished product.
 - **Round 2 — betting:** players alternate: **check** (if nothing to match), **raise** by N dice, **call**, or **fold**.
   A raise can't exceed what either player can still cover. Ends when a bet is called or both check.
   Then each player rolls the dice they wagered this round **hidden** (both roll the same count, since bets were matched).
-- **Round 3 — betting:** same actions, but the *other* player acts first. Dice wagered here go into the pot but are not rolled.
+- **Round 3 — betting:** same actions, but the *other* player acts first. Dice wagered here are also rolled hidden when the round ends (changed after launch; originally not rolled).
 - **Showdown:** each player's best 5-dice hand from all their rolled dice (open 5 + hidden).
   Ranks, high to low: five of a kind, four of a kind, full house, straight (1-5 or 2-6), three of a kind, two pair, pair, high die.
   Ties within a rank break on the dice values (e.g., pair of 6s beats pair of 5s, then kickers).

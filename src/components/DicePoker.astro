@@ -331,7 +331,7 @@ import "../styles/dice-poker.css";
     }
     const round = v.phase === "bet1"
       ? "Round 2: dice you bet here get rolled hidden."
-      : "Round 3: final bets. These dice aren't rolled.";
+      : "Round 3: dice you bet here are also rolled hidden.";
     const turn = v.legal.yourTurn
       ? v.legal.toCall ? `${oppName} bet ${v.legal.toCall}. Call, raise or fold.` : "Your move: check or bet."
       : "Waiting for your opponent…";

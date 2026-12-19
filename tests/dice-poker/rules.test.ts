@@ -110,17 +110,44 @@ describe("game flow", () => {
     expect(s.stacks).toEqual([35, 25]);
   });
 
-  it("round 3 bets add to the pot without rolling", () => {
+  it("round 3 bets are rolled hidden too, before the showdown", () => {
     let s = start();
     const a = s.opener;
     const b = (1 - a) as 0 | 1;
     s = applyAction(s, a, { type: "check" }, seq(1));
     s = applyAction(s, b, { type: "check" }, seq(1));
     s = applyAction(s, b, { type: "raise", amount: 4 }, seq(1));
-    s = applyAction(s, a, { type: "call" }, seq(1));
-    expect(s.hidden).toEqual([[], []]);
+    // Seat 0 rolls first, then seat 1.
+    s = applyAction(s, a, { type: "call" }, seq(2, 2, 2, 2, 4, 4, 4, 4));
+    expect(s.hidden).toEqual([[2, 2, 2, 2], [4, 4, 4, 4]]);
     expect(s.result?.pot).toBe(18);
     expect(s.roundBets).toEqual([0, 0]);
+    // Ann: 6,6,2,3,4 + 2,2,2,2 → five 2s beats Bo's four 4s.
+    expect(s.result?.hands?.[0].name).toBe("Five of a kind");
+    expect(s.result?.winner).toBe(0);
+  });
+
+  it("adds round 3 dice to the round 2 hidden dice", () => {
+    let s = start();
+    const a = s.opener;
+    const b = (1 - a) as 0 | 1;
+    s = applyAction(s, a, { type: "raise", amount: 2 }, seq(1));
+    s = applyAction(s, b, { type: "call" }, seq(1));
+    s = applyAction(s, b, { type: "raise", amount: 1 }, seq(1));
+    s = applyAction(s, a, { type: "call" }, seq(5));
+    expect(s.hidden[0]).toHaveLength(3);
+    expect(s.hidden[1]).toHaveLength(3);
+  });
+
+  it("a fold in round 3 rolls nothing more", () => {
+    let s = start();
+    const a = s.opener;
+    const b = (1 - a) as 0 | 1;
+    s = applyAction(s, a, { type: "check" }, seq(1));
+    s = applyAction(s, b, { type: "check" }, seq(1));
+    s = applyAction(s, b, { type: "raise", amount: 4 }, seq(1));
+    s = applyAction(s, a, { type: "fold" }, seq(1));
+    expect(s.hidden).toEqual([[], []]);
   });
 
   it("re-raises require matching first", () => {
