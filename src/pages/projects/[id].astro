@@ -31,7 +31,7 @@ const isDevLog = project.id === "unannounced-game";
 const isDicePoker = project.id === "dice-poker";
 const showAllWork = project.id !== "blender-asset-transformer" && project.id !== "unannounced-game";
 // Full-width demos: intro header, the demo in a frame, then the write-up.
-const isWideDemo = isCatalog || isFilmGraph || isModelViewer || isAgentTrace || isDicePoker;
+const isWideDemo = isCatalog || isFilmGraph || isModelViewer || isAgentTrace;
 ---
 
 <BaseLayout title={title} description={description}>
@@ -49,11 +49,21 @@ const isWideDemo = isCatalog || isFilmGraph || isModelViewer || isAgentTrace || 
           {isCatalog && <CatalogHoodToggle />}
         </header>
         <div class="os-frame">
-          {isCatalog ? <CatalogShop /> : isDicePoker ? <DicePoker /> : isModelViewer ? <ModelViewer /> : isAgentTrace ? <AgentTraceViewer /> : <FilmGraphExplorer />}
+          {isCatalog ? <CatalogShop /> : isModelViewer ? <ModelViewer /> : isAgentTrace ? <AgentTraceViewer /> : <FilmGraphExplorer />}
         </div>
       </>
     )}
-    {isSecretNotes ? (
+    {isDicePoker ? (
+      // Bare page: just the game and its rules.
+      <>
+        <DicePoker />
+        <article class="demo-writeup dp-rules">
+          <div class="prose section">
+            <Content />
+          </div>
+        </article>
+      </>
+    ) : isSecretNotes ? (
       <>
         <SecretNotesDemo />
         <article class="demo-writeup">

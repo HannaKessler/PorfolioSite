@@ -306,3 +306,9 @@
     padding: 0.9rem;
   }
 }
+
+/* Rules under the table on the bare page. */
+.dp-rules {
+  max-width: 44rem;
+  margin: 2.5rem auto 0;
+}
