@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANTE,
   applyAction,
   compareHands,
   evaluateHand,
   legalActions,
-  MAX_HIDDEN_ROLL,
   newGame,
   nextHand,
-  OPENING_WAGER,
   RuleError,
-  STARTING_STACK,
+  STARTING_COINS,
   viewFor,
   type GameState,
+  type Seat,
 } from "../../src/demos/dice-poker/rules";
 
 /** A roller that returns the given faces in order, then repeats the last one. */
@@ -19,6 +19,9 @@ function seq(...faces: number[]) {
   let i = 0;
   return () => faces[Math.min(i++, faces.length - 1)];
 }
+
+const ALL = [true, true, true, true, true];
+const NONE = [false, false, false, false, false];
 
 describe("evaluateHand", () => {
   const name = (d: number[]) => evaluateHand(d).name;
@@ -54,140 +57,147 @@ describe("evaluateHand", () => {
 });
 
 describe("game flow", () => {
-  // Player 1 (seat 0) opens 6,6,2,3,4; Player 2 opens 1,1,2,3,5.
+  // Ann (seat 0) rolls 6,6,2,3,4; Bo rolls 1,1,2,3,5.
   const start = () => newGame(["Ann", "Bo"], seq(6, 6, 2, 3, 4, /* Bo */ 1, 1, 2, 3, 5));
-  /** Both choose, then the hidden dice come from `hidden`. */
-  const choose = (s: GameState, a: number, b: number, ...hidden: number[]) => {
-    s = applyAction(s, 0, { type: "roll", count: a }, seq(1));
-    return applyAction(s, 1, { type: "roll", count: b }, seq(...(hidden.length ? hidden : [1])));
+  const checkBoth = (s: GameState) => {
+    s = applyAction(s, s.toAct, { type: "check" }, seq(1));
+    return applyAction(s, s.toAct, { type: "check" }, seq(1));
+  };
+  /** Both lock, then the re-rolled dice come from `faces` (Ann's first). */
+  const lock = (s: GameState, a: boolean[], b: boolean[], ...faces: number[]) => {
+    s = applyAction(s, 0, { type: "lock", keep: a }, seq(1));
+    return applyAction(s, 1, { type: "lock", keep: b }, seq(...(faces.length ? faces : [1])));
   };
 
-  it("wagers the opening five dice and rolls them in the open", () => {
+  it("antes coins and rolls 5 dice each, then opens betting round 1", () => {
     const s = start();
-    expect(s.stacks).toEqual([STARTING_STACK - OPENING_WAGER, STARTING_STACK - OPENING_WAGER]);
-    expect(s.pot).toBe(2 * OPENING_WAGER);
-    expect(s.open).toEqual([[6, 6, 2, 3, 4], [1, 1, 2, 3, 5]]);
-    expect(s.phase).toBe("roll");
-    expect(legalActions(s, 0)).toMatchObject({ canChoose: true, maxRoll: MAX_HIDDEN_ROLL });
-    expect(legalActions(s, 1)).toMatchObject({ canChoose: true, maxRoll: MAX_HIDDEN_ROLL });
-  });
-
-  it("each player picks their own number of hidden dice, with no matching", () => {
-    let s = start();
-    s = applyAction(s, 1, { type: "roll", count: 1 }, seq(1));
-    expect(s.phase).toBe("roll");
-    expect(legalActions(s, 1).canChoose).toBe(false);
-    s = applyAction(s, 0, { type: "roll", count: 3 }, seq(4, 4, 4, 6));
+    expect(s.stacks).toEqual([STARTING_COINS - ANTE, STARTING_COINS - ANTE]);
+    expect(s.pot).toBe(2 * ANTE);
+    expect(s.dice).toEqual([[6, 6, 2, 3, 4], [1, 1, 2, 3, 5]]);
     expect(s.phase).toBe("bet");
-    expect(s.hidden).toEqual([[4, 4, 4], [6]]);
-    expect(s.stacks).toEqual([22, 24]);
-    expect(s.pot).toBe(14);
+    expect(s.round).toBe(1);
     expect(s.toAct).toBe(s.opener);
   });
 
-  it("rejects a second choice, out-of-range counts and betting before choosing", () => {
-    let s = start();
-    expect(() => applyAction(s, 0, { type: "roll", count: 6 }, seq(1))).toThrow(RuleError);
-    expect(() => applyAction(s, 0, { type: "roll", count: -1 }, seq(1))).toThrow(RuleError);
-    expect(() => applyAction(s, 0, { type: "check" }, seq(1))).toThrow(RuleError);
-    s = applyAction(s, 0, { type: "roll", count: 2 }, seq(1));
-    expect(() => applyAction(s, 0, { type: "roll", count: 1 }, seq(1))).toThrow(RuleError);
+  it("goes to the lock phase after betting round 1", () => {
+    const s = checkBoth(start());
+    expect(s.phase).toBe("lock");
+    expect(legalActions(s, 0).canLock).toBe(true);
+    expect(legalActions(s, 1).canLock).toBe(true);
   });
 
-  it("limits the hidden roll to 5 dice, or fewer if that's all a player has", () => {
-    const s = start();
-    expect(MAX_HIDDEN_ROLL).toBe(5);
-    expect(() => applyAction(s, 0, { type: "roll", count: 5 }, seq(1))).not.toThrow();
-    s.stacks[1] = 3;
-    expect(legalActions(s, 1).maxRoll).toBe(3);
-    expect(() => applyAction(s, 1, { type: "roll", count: 4 }, seq(1))).toThrow(RuleError);
-  });
-
-  it("allows rolling no hidden dice", () => {
-    const s = choose(start(), 0, 0);
-    expect(s.hidden).toEqual([[], []]);
+  it("re-rolls only the unlocked dice once both have chosen, then betting round 2 starts with the other player", () => {
+    let s = checkBoth(start());
+    s = applyAction(s, 1, { type: "lock", keep: [true, true, false, false, false] }, seq(1));
+    expect(s.phase).toBe("lock");
+    expect(legalActions(s, 1).canLock).toBe(false);
+    s = applyAction(s, 0, { type: "lock", keep: [true, true, false, false, true] }, seq(6, 5, /* Bo */ 1, 4, 4));
+    expect(s.dice).toEqual([[6, 6, 6, 5, 4], [1, 1, 1, 4, 4]]);
     expect(s.phase).toBe("bet");
+    expect(s.round).toBe(2);
+    expect(s.toAct).toBe(1 - s.opener);
   });
 
-  it("betting-round dice are wagered but not rolled", () => {
-    let s = choose(start(), 1, 1, 2, 2);
+  it("rejects bad lock choices, a second choice and betting during the lock phase", () => {
+    let s = checkBoth(start());
+    expect(() => applyAction(s, 0, { type: "lock", keep: [true, true] }, seq(1))).toThrow(RuleError);
+    expect(() => applyAction(s, 0, { type: "lock", keep: [1, 0, 0, 0, 0] as unknown as boolean[] }, seq(1))).toThrow(RuleError);
+    expect(() => applyAction(s, 0, { type: "check" }, seq(1))).toThrow(RuleError);
+    s = applyAction(s, 0, { type: "lock", keep: ALL }, seq(1));
+    expect(() => applyAction(s, 0, { type: "lock", keep: NONE }, seq(1))).toThrow(RuleError);
+  });
+
+  it("rejects locking during a betting round", () => {
+    const s = start();
+    expect(() => applyAction(s, s.toAct, { type: "lock", keep: ALL }, seq(1))).toThrow(RuleError);
+  });
+
+  it("locking all five re-rolls nothing; locking none re-rolls all five", () => {
+    const s = lock(checkBoth(start()), ALL, NONE, 2, 2, 2, 2, 2);
+    expect(s.dice).toEqual([[6, 6, 2, 3, 4], [2, 2, 2, 2, 2]]);
+  });
+
+  it("bets coins across both rounds and pays the winner at showdown", () => {
+    let s = start();
     const a = s.opener;
-    const b = (1 - a) as 0 | 1;
-    s = applyAction(s, a, { type: "raise", amount: 4 }, seq(6));
-    s = applyAction(s, b, { type: "call" }, seq(6));
-    expect(s.hidden).toEqual([[2], [2]]);
-    expect(s.phase).toBe("handOver");
-    expect(s.result).toMatchObject({ reason: "showdown", pot: 20, winner: 0 });
-    expect(s.stacks).toEqual([24 - 4 + 20, 20]);
+    const b = (1 - a) as Seat;
+    s = applyAction(s, a, { type: "raise", amount: 10 }, seq(1));
+    s = applyAction(s, b, { type: "call" }, seq(1));
+    expect(s.phase).toBe("lock");
+    expect(s.roundBets).toEqual([0, 0]);
+    s = lock(s, ALL, ALL);
+    s = applyAction(s, b, { type: "raise", amount: 20 }, seq(1));
+    s = applyAction(s, a, { type: "call" }, seq(1));
+    // Ann's pair of 6s beats Bo's pair of 1s.
+    expect(s.result).toMatchObject({ reason: "showdown", winner: 0, pot: 70 });
+    expect(s.stacks).toEqual([95 - 30 + 70, 95 - 30]);
     expect(s.roundBets).toEqual([0, 0]);
   });
 
-  it("check-check goes straight to the showdown", () => {
-    let s = choose(start(), 0, 0);
-    s = applyAction(s, s.toAct, { type: "check" }, seq(1));
-    s = applyAction(s, s.toAct, { type: "check" }, seq(1));
-    expect(s.result?.reason).toBe("showdown");
-    // Ann's pair of 6s beats Bo's pair of 1s.
-    expect(s.result?.winner).toBe(0);
-    expect(s.stacks).toEqual([35, 25]);
-  });
-
-  it("caps raises at what both players can cover", () => {
-    const s = choose(start(), 0, 0);
+  it("caps raises at what the opponent can call", () => {
+    const s = start();
     const a = s.opener;
-    s.stacks = [25, 4];
+    s.stacks = [a === 0 ? 50 : 4, a === 0 ? 4 : 50];
     expect(legalActions(s, a).maxRaise).toBe(4);
     expect(() => applyAction(s, a, { type: "raise", amount: 5 }, seq(1))).toThrow(RuleError);
   });
 
-  it("rejects betting out of turn and re-raises need matching first", () => {
-    let s = choose(start(), 0, 0);
+  it("rejects betting out of turn; a re-raise has to be called or raised", () => {
+    let s = start();
     const a = s.opener;
-    const b = (1 - a) as 0 | 1;
+    const b = (1 - a) as Seat;
     expect(() => applyAction(s, b, { type: "check" }, seq(1))).toThrow(RuleError);
     s = applyAction(s, a, { type: "raise", amount: 2 }, seq(1));
     s = applyAction(s, b, { type: "raise", amount: 3 }, seq(1));
     expect(legalActions(s, a)).toMatchObject({ toCall: 3, canCheck: false });
+    expect(() => applyAction(s, a, { type: "check" }, seq(1))).toThrow(RuleError);
   });
 
-  it("fold gives the pot to the other player", () => {
-    let s = choose(start(), 2, 0);
+  it("a fold in round 1 gives the pot to the other player", () => {
+    let s = start();
     const a = s.opener;
-    const b = (1 - a) as 0 | 1;
-    s = applyAction(s, a, { type: "raise", amount: 2 }, seq(1));
+    const b = (1 - a) as Seat;
+    s = applyAction(s, a, { type: "raise", amount: 4 }, seq(1));
     s = applyAction(s, b, { type: "fold" }, seq(1));
     expect(s.result).toMatchObject({ reason: "fold", winner: a, pot: 14 });
-    expect(s.stacks[a]).toBe(25 - 2 - 2 + 14);
+    expect(s.stacks[a]).toBe(95 - 4 + 14);
+    expect(s.stacks[b]).toBe(95);
   });
 
-  it("splits a tie evenly and carries an odd die into the next hand", () => {
-    // Ann: 1,2,3,4,6 + hidden 5 = straight to 6; Bo: 2,3,4,5,6 = straight to 6.
-    let s = newGame(["Ann", "Bo"], seq(1, 2, 3, 4, 6, 2, 3, 4, 5, 6));
-    s = applyAction(s, 0, { type: "roll", count: 1 }, seq(1));
-    s = applyAction(s, 1, { type: "roll", count: 0 }, seq(5));
-    s = applyAction(s, s.toAct, { type: "check" }, seq(1));
-    s = applyAction(s, s.toAct, { type: "check" }, seq(1));
+  it("splits a tie evenly and carries an odd coin into the next hand", () => {
+    // Both end with a straight to 6.
+    let s = newGame(["Ann", "Bo"], seq(2, 3, 4, 5, 6, 6, 5, 4, 3, 2));
+    s = applyAction(s, s.opener, { type: "raise", amount: 3 }, seq(1));
+    s = applyAction(s, s.toAct, { type: "call" }, seq(1));
+    s = lock(s, ALL, ALL);
+    s = checkBoth(s);
     expect(s.result?.winner).toBeNull();
-    expect(s.stacks).toEqual([29, 30]);
+    expect(s.stacks).toEqual([100, 100]);
+    expect(s.pot).toBe(0);
+
+    // A pot can only be odd if a coin was left over; force one to test the carry.
+    s = nextHand(nextHand(s, 0, seq(1)), 1, seq(2, 3, 4, 5, 6, 6, 5, 4, 3, 2));
+    s.pot += 1;
+    s = checkBoth(lock(checkBoth(s), ALL, ALL));
+    expect(s.stacks).toEqual([100, 100]);
     expect(s.pot).toBe(1);
-    s = nextHand(s, 0, seq(1));
-    s = nextHand(s, 1, seq(1));
-    expect(s.pot).toBe(11);
+    s = nextHand(nextHand(s, 0, seq(1)), 1, seq(1));
+    expect(s.pot).toBe(1 + 2 * ANTE);
   });
 
-  it("next hand needs both players, alternates the opener, and ends the game below five dice", () => {
-    let s = choose(start(), 0, 0);
+  it("next hand needs both players, alternates the opener, and ends the game when a player can't ante", () => {
+    let s = start();
     const firstOpener = s.opener;
     s = applyAction(s, s.toAct, { type: "fold" }, seq(1));
     s = nextHand(s, 0, seq(1));
     expect(s.phase).toBe("handOver");
     s = nextHand(s, 1, seq(1));
-    expect(s.phase).toBe("roll");
+    expect(s.phase).toBe("bet");
     expect(s.opener).toBe(1 - firstOpener);
+    expect(s.toAct).toBe(1 - firstOpener);
 
-    s = choose(s, 0, 0);
     s = applyAction(s, s.toAct, { type: "fold" }, seq(1));
-    s.stacks = [4, 56];
+    s.stacks = [4, 196];
     s = nextHand(s, 0, seq(1));
     s = nextHand(s, 1, seq(1));
     expect(s.phase).toBe("gameOver");
@@ -196,46 +206,54 @@ describe("game flow", () => {
 });
 
 describe("viewFor", () => {
+  // Ann 1,2,3,4,6; Bo 6,4,3,2,1.
   const start = () => newGame(["Ann", "Bo"], seq(1, 2, 3, 4, 6, 6, 4, 3, 2, 1));
+  const toLock = (s: GameState) => {
+    s = applyAction(s, s.toAct, { type: "check" }, seq(1));
+    return applyAction(s, s.toAct, { type: "check" }, seq(1));
+  };
 
-  it("keeps the opponent's choice secret until both have chosen", () => {
-    const s = applyAction(start(), 1, { type: "roll", count: 4 }, seq(1));
-    const v = viewFor(s, 0);
-    expect(v.opponent.hasChosen).toBe(true);
-    expect(v.opponent.stack).toBe(25);
-    expect(v.pot).toBe(10);
-    expect(v.opponent).not.toHaveProperty("chosen");
-    expect(viewFor(s, 1).you.chosen).toBe(4);
+  it("hides all of the opponent's dice in betting round 1", () => {
+    const v = viewFor(start(), 0);
+    expect(v.you.dice).toEqual([1, 2, 3, 4, 6]);
+    expect(v.opponent.dice).toEqual([null, null, null, null, null]);
   });
 
-  it("hides the opponent's hidden dice before showdown", () => {
-    let s = start();
-    s = applyAction(s, 0, { type: "roll", count: 2 }, seq(1));
-    s = applyAction(s, 1, { type: "roll", count: 2 }, seq(5, 5, 6, 6));
+  it("keeps the opponent's lock choice secret until both have chosen", () => {
+    const s = applyAction(toLock(start()), 1, { type: "lock", keep: [true, true, false, false, false] }, seq(1));
     const v = viewFor(s, 0);
-    expect(v.you.hidden).toEqual([5, 5]);
-    expect(v.opponent.hidden).toBeNull();
-    expect(v.opponent.hiddenCount).toBe(2);
-    expect(JSON.stringify(v)).not.toContain("[6,6]");
+    expect(v.opponent.hasLocked).toBe(true);
+    expect(v.opponent.dice).toEqual([null, null, null, null, null]);
+    expect(JSON.stringify(v)).not.toContain("kept\":[true");
+    expect(viewFor(s, 1).you.kept).toEqual([true, true, false, false, false]);
+  });
+
+  it("after the re-roll, shows the opponent's locked dice and hides the re-rolled ones", () => {
+    let s = toLock(start());
+    s = applyAction(s, 0, { type: "lock", keep: NONE }, seq(1));
+    s = applyAction(s, 1, { type: "lock", keep: [true, true, false, false, false] }, seq(5, 5, 5, 5, 5, /* Bo */ 2, 2, 2));
+    expect(viewFor(s, 0).opponent.dice).toEqual([6, 4, null, null, null]);
+    expect(viewFor(s, 1).opponent.dice).toEqual([null, null, null, null, null]);
+    expect(viewFor(s, 0).you.dice).toEqual([5, 5, 5, 5, 5]);
   });
 
   it("reveals both hands at showdown", () => {
-    let s = start();
-    s = applyAction(s, 0, { type: "roll", count: 2 }, seq(1));
-    s = applyAction(s, 1, { type: "roll", count: 2 }, seq(5, 5, 6, 6));
+    let s = toLock(start());
+    s = applyAction(s, 0, { type: "lock", keep: ALL }, seq(1));
+    s = applyAction(s, 1, { type: "lock", keep: NONE }, seq(6, 6, 6, 6, 6));
     s = applyAction(s, s.toAct, { type: "check" }, seq(1));
     s = applyAction(s, s.toAct, { type: "check" }, seq(1));
     const v = viewFor(s, 0);
-    expect(v.opponent.hidden).toEqual([6, 6]);
-    expect(v.result?.hands?.[1].name).toBeDefined();
+    expect(v.opponent.dice).toEqual([6, 6, 6, 6, 6]);
+    expect(v.result?.hands?.[1].name).toBe("Five of a kind");
   });
 
-  it("keeps hidden dice secret after a fold", () => {
-    let s = start();
-    s = applyAction(s, 0, { type: "roll", count: 2 }, seq(1));
-    s = applyAction(s, 1, { type: "roll", count: 2 }, seq(5, 5, 6, 6));
+  it("keeps re-rolled dice secret after a fold", () => {
+    let s = toLock(start());
+    s = applyAction(s, 0, { type: "lock", keep: ALL }, seq(1));
+    s = applyAction(s, 1, { type: "lock", keep: [true, false, false, false, false] }, seq(5));
     s = applyAction(s, s.toAct, { type: "fold" }, seq(1));
-    expect(viewFor(s, 0).opponent.hidden).toBeNull();
+    expect(viewFor(s, 0).opponent.dice).toEqual([6, null, null, null, null]);
     expect(viewFor(s, 0).result?.hands).toBeUndefined();
   });
 });

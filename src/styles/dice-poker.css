@@ -185,6 +185,34 @@
   color: var(--muted);
 }
 
+/* Lock phase: your dice are buttons; locked ones lift and turn accent. */
+button.dp-die {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+button.dp-die:disabled {
+  cursor: default;
+}
+
+button.dp-die:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.dp-die.is-pickable:not(.is-locked) {
+  opacity: 0.6;
+}
+
+.dp-die.is-locked {
+  transform: translateY(-6px);
+  border: 2px solid var(--accent);
+  background: var(--bg-elevated);
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 2px 0 var(--accent);
+}
+
 /* Showdown: the dice that make the hand. */
 .dp-die.is-used {
   border-color: var(--accent);

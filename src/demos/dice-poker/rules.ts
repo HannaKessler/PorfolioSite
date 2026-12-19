@@ -1,28 +1,27 @@
 /**
  * Dice Poker rules: pure game logic shared by the server room and the page.
  *
- * Each hand:
- * 1. Both players wager 5 dice and roll them in the open.
- * 2. "roll": each player secretly chooses how many more dice to wager, 0 to
- *    MAX_HIDDEN_ROLL. No matching and no turns. Once both have chosen, those dice are
- *    rolled hidden.
- * 3. "bet": a betting round (check, bet, raise, call, fold). These dice are
- *    only wagered, never rolled.
- * 4. Showdown: the best 5-dice poker hand from each player's open and hidden
- *    dice wins the pot.
+ * Players bet coins. Each hand:
+ * 1. Both players pay the ante and roll 5 dice hidden.
+ * 2. Betting round 1 (check, bet, raise, call, fold), started by the opener.
+ * 3. "lock": each player secretly picks which dice to lock in. Once both have,
+ *    the locked dice are revealed and the rest are re-rolled hidden.
+ * 4. Betting round 2, started by the other player.
+ * 5. Showdown: the better 5-dice poker hand wins the pot.
  */
 
-export const STARTING_STACK = 30;
-export const OPENING_WAGER = 5;
-/** Most extra dice a player can choose to roll hidden in round 2. */
-export const MAX_HIDDEN_ROLL = 5;
+export const STARTING_COINS = 100;
+export const ANTE = 5;
+export const DICE = 5;
+/** Bump when GameState changes shape, so stored games from older rules are dropped. */
+export const RULES_VERSION = 3;
 const LOG_LENGTH = 12;
 
 export type Seat = 0 | 1;
 export type Pair<T> = [T, T];
-export type Phase = "roll" | "bet" | "handOver" | "gameOver";
+export type Phase = "bet" | "lock" | "handOver" | "gameOver";
 export type Action =
-  | { type: "roll"; count: number }
+  | { type: "lock"; keep: boolean[] }
   | { type: "check" }
   | { type: "call" }
   | { type: "raise"; amount: number }
@@ -47,20 +46,25 @@ export interface HandResult {
 }
 
 export interface GameState {
+  version: number;
   names: Pair<string>;
+  /** Coins each player holds. */
   stacks: Pair<number>;
-  /** Includes any odd die carried over from a tied hand. */
+  /** Includes any odd coin carried over from a tied hand. */
   pot: number;
   handNo: number;
-  /** Opens the betting round this hand; alternates each hand. */
+  /** Opens betting round 1 this hand; alternates each hand. */
   opener: Seat;
   phase: Phase;
-  open: Pair<number[]>;
-  hidden: Pair<number[]>;
-  /** How many dice each player chose to roll hidden; null until they choose. */
-  chosen: Pair<number | null>;
+  /** Betting round 1 before the re-roll, 2 after. */
+  round: 1 | 2;
+  dice: Pair<number[]>;
+  /** Which dice each player locks in; null until they choose. */
+  kept: Pair<boolean[] | null>;
+  /** True once both have chosen and the unlocked dice were re-rolled. */
+  rerolled: boolean;
   toAct: Seat;
-  /** Dice put in during the betting round. */
+  /** Coins put in during the current betting round. */
   roundBets: Pair<number>;
   acted: Pair<boolean>;
   result: HandResult | null;
@@ -71,10 +75,8 @@ export interface GameState {
 }
 
 export interface Legal {
-  /** Roll phase: this player still has to choose. */
-  canChoose: boolean;
-  /** Most dice this player can choose to roll. */
-  maxRoll: number;
+  /** Lock phase: this player still has to choose. */
+  canLock: boolean;
   /** Betting phase: it's this player's turn. */
   yourTurn: boolean;
   toCall: number;
@@ -88,19 +90,25 @@ export interface Legal {
 export interface SeatView {
   seat: Seat;
   phase: Phase;
+  round: 1 | 2;
   handNo: number;
   pot: number;
   toAct: Seat;
-  you: { name: string; stack: number; open: number[]; hidden: number[]; chosen: number | null; roundBet: number };
+  you: {
+    name: string;
+    stack: number;
+    dice: number[];
+    /** Your lock choice; null until you choose. */
+    kept: boolean[] | null;
+    roundBet: number;
+  };
   opponent: {
     name: string;
     stack: number;
-    open: number[];
-    /** null until revealed at showdown. */
-    hidden: number[] | null;
-    hiddenCount: number;
-    /** Whether they have chosen their roll; the number stays secret until both have. */
-    hasChosen: boolean;
+    /** null for each die you can't see: all of them before the re-roll, the re-rolled ones after. */
+    dice: (number | null)[];
+    /** Whether they have chosen their locks; which ones stays secret until both have. */
+    hasLocked: boolean;
     roundBet: number;
   };
   legal: Legal;
@@ -196,22 +204,30 @@ export function compareHands(a: HandValue, b: HandValue): number {
 
 const other = (s: Seat): Seat => (s === 0 ? 1 : 0);
 const rollN = (n: number, roll: Roller) => Array.from({ length: n }, () => roll());
-const diceWord = (n: number) => `${n} ${n === 1 ? "die" : "dice"}`;
+const coins = (n: number) => `${n} ${n === 1 ? "coin" : "coins"}`;
 
 function addLog(s: GameState, line: string) {
   s.log.push(line);
   if (s.log.length > LOG_LENGTH) s.log.splice(0, s.log.length - LOG_LENGTH);
 }
 
+function startBetting(s: GameState, round: 1 | 2) {
+  s.phase = "bet";
+  s.round = round;
+  s.roundBets = [0, 0];
+  s.acted = [false, false];
+  s.toAct = round === 1 ? s.opener : other(s.opener);
+}
+
 function startHand(s: GameState, opener: Seat, roll: Roller) {
   s.result = null;
   s.ready = [false, false];
-  s.open = [[], []];
-  s.hidden = [[], []];
-  s.chosen = [null, null];
+  s.dice = [[], []];
+  s.kept = [null, null];
+  s.rerolled = false;
   s.roundBets = [0, 0];
   s.acted = [false, false];
-  if (s.stacks[0] < OPENING_WAGER || s.stacks[1] < OPENING_WAGER) {
+  if (s.stacks[0] < ANTE || s.stacks[1] < ANTE) {
     s.phase = "gameOver";
     s.gameWinner = s.stacks[0] >= s.stacks[1] ? 0 : 1;
     addLog(s, `${s.names[s.gameWinner]} wins the game!`);
@@ -219,27 +235,28 @@ function startHand(s: GameState, opener: Seat, roll: Roller) {
   }
   s.handNo += 1;
   s.opener = opener;
-  s.toAct = opener;
-  s.phase = "roll";
   for (const p of [0, 1] as Seat[]) {
-    s.stacks[p] -= OPENING_WAGER;
-    s.pot += OPENING_WAGER;
+    s.stacks[p] -= ANTE;
+    s.pot += ANTE;
   }
-  s.open = [rollN(OPENING_WAGER, roll), rollN(OPENING_WAGER, roll)];
-  addLog(s, `Hand ${s.handNo}: both wager ${OPENING_WAGER} dice and roll in the open.`);
+  s.dice = [rollN(DICE, roll), rollN(DICE, roll)];
+  addLog(s, `Hand ${s.handNo}: both ante ${coins(ANTE)} and roll 5 dice hidden.`);
+  startBetting(s, 1);
 }
 
 export function newGame(names: Pair<string>, roll: Roller): GameState {
   const s: GameState = {
+    version: RULES_VERSION,
     names: [...names],
-    stacks: [STARTING_STACK, STARTING_STACK],
+    stacks: [STARTING_COINS, STARTING_COINS],
     pot: 0,
     handNo: 0,
     opener: 0,
-    phase: "roll",
-    open: [[], []],
-    hidden: [[], []],
-    chosen: [null, null],
+    phase: "bet",
+    round: 1,
+    dice: [[], []],
+    kept: [null, null],
+    rerolled: false,
     toAct: 0,
     roundBets: [0, 0],
     acted: [false, false],
@@ -253,8 +270,7 @@ export function newGame(names: Pair<string>, roll: Roller): GameState {
 }
 
 const NONE: Legal = {
-  canChoose: false,
-  maxRoll: 0,
+  canLock: false,
   yourTurn: false,
   toCall: 0,
   canCheck: false,
@@ -264,9 +280,7 @@ const NONE: Legal = {
 };
 
 export function legalActions(s: GameState, seat: Seat): Legal {
-  if (s.phase === "roll") {
-    return s.chosen[seat] === null ? { ...NONE, canChoose: true, maxRoll: Math.min(MAX_HIDDEN_ROLL, s.stacks[seat]) } : NONE;
-  }
+  if (s.phase === "lock") return s.kept[seat] === null ? { ...NONE, canLock: true } : NONE;
   if (s.phase !== "bet" || s.toAct !== seat) return NONE;
   const opp = other(seat);
   const toCall = s.roundBets[opp] - s.roundBets[seat];
@@ -277,6 +291,7 @@ export function legalActions(s: GameState, seat: Seat): Legal {
     canCheck: toCall === 0,
     canCall: toCall > 0,
     canFold: true,
+    // No side pots: never raise past what the opponent can call.
     maxRaise: Math.max(0, Math.min(s.stacks[seat] - toCall, s.stacks[opp])),
   };
 }
@@ -288,10 +303,7 @@ function pay(s: GameState, seat: Seat, n: number) {
 }
 
 function showdown(s: GameState) {
-  const hands: Pair<HandValue> = [
-    evaluateHand([...s.open[0], ...s.hidden[0]]),
-    evaluateHand([...s.open[1], ...s.hidden[1]]),
-  ];
+  const hands: Pair<HandValue> = [evaluateHand(s.dice[0]), evaluateHand(s.dice[1])];
   const c = compareHands(hands[0], hands[1]);
   const winner: Seat | null = c > 0 ? 0 : c < 0 ? 1 : null;
   const pot = s.pot;
@@ -300,16 +312,43 @@ function showdown(s: GameState) {
     s.stacks[0] += half;
     s.stacks[1] += half;
     s.pot = pot - 2 * half;
-    const carry = s.pot ? " The odd die carries over to the next hand." : "";
-    addLog(s, `Showdown: tie with ${hands[0].name}. The ${pot}-dice pot is split.${carry}`);
+    const carry = s.pot ? " The odd coin carries over to the next hand." : "";
+    addLog(s, `Showdown: tie with ${hands[0].name}. The ${coins(pot)} pot is split.${carry}`);
   } else {
     s.stacks[winner] += pot;
     s.pot = 0;
-    addLog(s, `Showdown: ${s.names[winner]} wins ${pot} dice with ${hands[winner].name}.`);
+    addLog(s, `Showdown: ${s.names[winner]} wins ${coins(pot)} with ${hands[winner].name}.`);
   }
   s.roundBets = [0, 0];
   s.result = { reason: "showdown", winner, pot, hands };
   s.phase = "handOver";
+}
+
+/** A betting round is over: move on to the re-roll, or to the showdown. */
+function endBetting(s: GameState) {
+  if (s.round === 2) return showdown(s);
+  s.phase = "lock";
+  s.roundBets = [0, 0];
+  s.acted = [false, false];
+}
+
+function lockIn(s: GameState, seat: Seat, keep: unknown, roll: Roller) {
+  if (!Array.isArray(keep) || keep.length !== DICE || keep.some((k) => typeof k !== "boolean")) {
+    throw new RuleError("Choose which of your 5 dice to lock in.");
+  }
+  s.kept[seat] = [...keep];
+  const opp = other(seat);
+  if (s.kept[opp] === null) {
+    addLog(s, `${s.names[seat]} has chosen.`);
+    return;
+  }
+  for (const p of [0, 1] as Seat[]) {
+    s.dice[p] = s.dice[p].map((d, i) => (s.kept[p]![i] ? d : roll()));
+  }
+  s.rerolled = true;
+  const rerolls = (p: Seat) => s.kept[p]!.filter((k) => !k).length;
+  addLog(s, `${s.names[0]} re-rolls ${rerolls(0)}, ${s.names[1]} re-rolls ${rerolls(1)}. Locked dice are revealed.`);
+  startBetting(s, 2);
 }
 
 export function applyAction(state: GameState, seat: Seat, action: Action, roll: Roller): GameState {
@@ -318,45 +357,33 @@ export function applyAction(state: GameState, seat: Seat, action: Action, roll: 
   const opp = other(seat);
   const who = s.names[seat];
 
-  if (s.phase === "roll") {
-    if (action.type !== "roll") throw new RuleError("Choose how many dice to roll first.");
-    if (!legal.canChoose) throw new RuleError("You've already chosen.");
-    const n = action.count;
-    if (!Number.isInteger(n) || n < 0 || n > legal.maxRoll) throw new RuleError(`Choose between 0 and ${legal.maxRoll} dice.`);
-    s.chosen[seat] = n;
-    s.stacks[seat] -= n;
-    s.pot += n;
-    if (s.chosen[opp] === null) {
-      addLog(s, `${who} has chosen.`);
-      return s;
-    }
-    const [a, b] = s.chosen as Pair<number>;
-    s.hidden = [rollN(a, roll), rollN(b, roll)];
-    addLog(s, `${s.names[0]} rolls ${diceWord(a)} hidden, ${s.names[1]} rolls ${diceWord(b)}.`);
-    s.phase = "bet";
-    s.toAct = s.opener;
+  if (s.phase === "lock") {
+    if (action.type !== "lock") throw new RuleError("Choose which dice to lock in first.");
+    if (!legal.canLock) throw new RuleError("You've already chosen.");
+    lockIn(s, seat, action.keep, roll);
     return s;
   }
 
+  if (action.type === "lock") throw new RuleError("It's not time to lock dice.");
   if (!legal.yourTurn) throw new RuleError("It's not your turn.");
   switch (action.type) {
     case "check":
       if (!legal.canCheck) throw new RuleError("You can't check: there's a bet to call.");
       s.acted[seat] = true;
       addLog(s, `${who} checks.`);
-      if (s.acted[opp]) showdown(s);
+      if (s.acted[opp]) endBetting(s);
       else s.toAct = opp;
       break;
     case "call":
       if (!legal.canCall) throw new RuleError("There's nothing to call.");
       pay(s, seat, legal.toCall);
       addLog(s, `${who} calls ${legal.toCall}.`);
-      showdown(s);
+      endBetting(s);
       break;
     case "raise": {
       const n = action.amount;
       if (!Number.isInteger(n) || n < 1 || n > legal.maxRaise) {
-        throw new RuleError(legal.maxRaise ? `Raise between 1 and ${legal.maxRaise} dice.` : "No raise is possible.");
+        throw new RuleError(legal.maxRaise ? `Raise between 1 and ${legal.maxRaise} coins.` : "No raise is possible.");
       }
       pay(s, seat, legal.toCall + n);
       s.acted[seat] = true;
@@ -371,7 +398,7 @@ export function applyAction(state: GameState, seat: Seat, action: Action, roll: 
       s.roundBets = [0, 0];
       s.result = { reason: "fold", winner: opp, pot };
       s.phase = "handOver";
-      addLog(s, `${who} folds. ${s.names[opp]} takes ${pot} dice.`);
+      addLog(s, `${who} folds. ${s.names[opp]} takes ${coins(pot)}.`);
       break;
     }
     default:
@@ -395,32 +422,29 @@ export function viewFor(s: GameState, seat: Seat): SeatView {
   const revealed = s.result?.reason === "showdown";
   const result = s.result ? { ...s.result } : null;
   if (result && !revealed) delete result.hands;
+  const oppKept = s.kept[opp];
   return {
     seat,
     phase: s.phase,
+    round: s.round,
     handNo: s.handNo,
+    pot: s.pot,
     toAct: s.toAct,
     you: {
       name: s.names[seat],
       stack: s.stacks[seat],
-      open: s.open[seat],
-      hidden: s.hidden[seat],
-      chosen: s.chosen[seat],
+      dice: s.dice[seat],
+      kept: s.kept[seat],
       roundBet: s.roundBets[seat],
     },
     opponent: {
       name: s.names[opp],
-      // While choosing, the opponent's stack would give their number away.
-      stack: s.phase === "roll" && s.chosen[opp] !== null ? s.stacks[opp] + s.chosen[opp]! : s.stacks[opp],
-      open: s.open[opp],
-      hidden: revealed ? s.hidden[opp] : null,
-      hiddenCount: s.hidden[opp].length,
-      hasChosen: s.chosen[opp] !== null,
+      stack: s.stacks[opp],
+      dice: s.dice[opp].map((d, i) => (revealed || (s.rerolled && oppKept?.[i]) ? d : null)),
+      hasLocked: oppKept !== null,
       roundBet: s.roundBets[opp],
     },
     legal: legalActions(s, seat),
-    // Same for the pot.
-    pot: s.phase === "roll" && s.chosen[opp] !== null ? s.pot - s.chosen[opp]! : s.pot,
     result,
     ready: s.ready,
     gameWinner: s.gameWinner,

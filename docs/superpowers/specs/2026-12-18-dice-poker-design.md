@@ -18,19 +18,24 @@ bench for the mechanic, not a polished product.
 - Breaking the existing portfolio deploy (Worker name `hannakesslerportfolio`, GitHub-connected build).
 - Hidden dice visible in devtools / network traffic.
 
-## Rules (as agreed)
-- Each player starts with **30 dice** *(my call: starting stack)*.
-- **Round 1:** each player wagers 5 dice from their stack into the pot and rolls them in the open. No separate buy-in.
-- **Round 2 — hidden roll** *(revised after launch)*: each player secretly chooses how many dice to wager, 0 to 5 (or fewer if that's all they have).
-  No matching, no turns. Once both have chosen, each rolls their own number **hidden**.
-- **Round 3 — betting:** check, raise, call or fold; opened by the player whose turn it is to open this hand (alternates each hand).
-  A raise can't exceed what either player can still cover. Dice wagered here go into the pot but are **not rolled**.
-- **Showdown:** each player's best 5-dice hand from all their rolled dice (open 5 + hidden).
+## Rules (as agreed, revised 2026-12-19)
+Players bet **coins**; dice are only for making hands.
+- Each player starts with **100 coins**. Each hand starts with a **5-coin ante** each *(my calls: stack and ante)*.
+- **Roll:** each player rolls 5 dice **hidden**. Only the owner sees them.
+- **Betting round 1:** check, bet, raise, call or fold. Opened by this hand's opener (alternates each hand).
+  No-limit, but a raise can't exceed what the opponent can still call (so there are no side pots) *(my call)*.
+- **Lock in and re-roll:** each player secretly picks which dice to lock in (0 to 5). No turns. Once both have chosen,
+  locked dice are revealed to the opponent and the rest are re-rolled **hidden**. Re-rolling is free.
+- **Betting round 2:** same as round 1, opened by the other player *(my call)*.
+- **Showdown:** each player's 5 dice make the hand.
   Ranks, high to low: five of a kind, four of a kind, full house, straight (1-5 or 2-6), three of a kind, two pair, pair, high die.
   Ties within a rank break on the dice values (e.g., pair of 6s beats pair of 5s, then kickers).
-  Winner takes the pot; a tie splits it evenly, and an odd die carries over to the next hand's pot.
+  Winner takes the pot; a tie splits it evenly.
 - **Fold:** the other player takes the pot; the folder's hidden dice stay hidden.
-- **Game over** when a player has fewer than 5 dice at the start of a hand. Then a "Rematch" button resets stacks.
+- **Game over** when a player can't pay the ante at the start of a hand. Then a "Rematch" button resets stacks.
+
+Earlier versions wagered dice instead of coins (30-dice stacks, 5 dice wagered and rolled in the open, then extra dice rolled hidden).
+Rooms saved under those rules are dropped when the server loads them.
 
 ## Approaches considered
 - **A. Durable Object game room inside the portfolio's existing Cloudflare Worker — chosen.**
@@ -48,8 +53,9 @@ bench for the mechanic, not a polished product.
   with Vitest unit tests (hand ranking, betting legality, payouts, game-over).
 - **Matchmaking:** first person with a passcode waits. The second joins. A third gets "room full".
   Reloading or reconnecting with the same passcode reclaims your seat (via a seat token in localStorage). Rooms expire after ~1 h idle.
-- **Screen:** top has the opponent's stack, open dice, and hidden dice as "?". Middle shows the pot and a log line ("Sam raised 3").
-  Bottom has your open + hidden dice (hidden ones marked), your stack, and Check/Call · Raise [n] · Fold buttons, enabled only on your turn.
+- **Screen:** top has the opponent's coins and their 5 dice, with any die you can't see shown as "?". Middle shows the pot and status.
+  Bottom has your 5 dice (dashed while your opponent can't see them), your coins, and Check/Call · Raise [n] · Fold buttons,
+  enabled only on your turn. In the lock phase your dice are buttons: tap to lock in, then "Re-roll N".
   The showdown reveals both hands with their rank names highlighted.
 - **Local dev:** `wrangler dev` after `astro build` exercises the Worker + DO, since `astro dev` alone has no WebSocket backend.
 

@@ -25,23 +25,17 @@ import "../styles/dice-poker.css";
         <span class="dp-stack" id="dp-opp-stack"></span>
         <span class="dp-bet" id="dp-opp-bet"></span>
       </div>
-      <div class="dp-dice-rows">
-        <div class="dp-dice" id="dp-opp-open" aria-label="Opponent's open dice"></div>
-        <div class="dp-dice dp-hidden-row" id="dp-opp-hidden" aria-label="Opponent's hidden dice"></div>
-      </div>
+      <div class="dp-dice" id="dp-opp-dice" aria-label="Opponent's dice"></div>
       <p class="dp-handname" id="dp-opp-handname"></p>
     </div>
 
     <div class="dp-center">
-      <div class="dp-pot"><span id="dp-pot">0</span><small>dice in the pot</small></div>
+      <div class="dp-pot"><span id="dp-pot">0</span><small>coins in the pot</small></div>
       <p class="dp-status" id="dp-status" aria-live="polite"></p>
     </div>
 
     <div class="dp-player dp-you">
-      <div class="dp-dice-rows">
-        <div class="dp-dice" id="dp-you-open" aria-label="Your open dice"></div>
-        <div class="dp-dice dp-hidden-row" id="dp-you-hidden" aria-label="Your hidden dice"></div>
-      </div>
+      <div class="dp-dice" id="dp-you-dice" aria-label="Your dice"></div>
       <p class="dp-handname" id="dp-you-handname"></p>
       <div class="dp-who">
         <strong id="dp-you-name">You</strong>
@@ -51,20 +45,15 @@ import "../styles/dice-poker.css";
     </div>
 
     <div class="dp-controls" id="dp-controls">
-      <div class="dp-actions" id="dp-roll-actions">
-        <span class="dp-raise">
-          <button class="dp-step" type="button" id="dp-roll-minus" aria-label="Fewer dice">−</button>
-          <input type="number" id="dp-roll-count" min="0" value="0" inputmode="numeric" aria-label="Dice to roll hidden" />
-          <button class="dp-step" type="button" id="dp-roll-plus" aria-label="More dice">+</button>
-          <button class="button button-primary" type="button" id="dp-roll">Roll hidden</button>
-        </span>
+      <div class="dp-actions" id="dp-lock-actions">
+        <button class="button button-primary" type="button" id="dp-lock">Re-roll</button>
       </div>
       <div class="dp-actions" id="dp-bet-actions">
         <button class="button button-primary" type="button" id="dp-check"></button>
         <span class="dp-raise">
-          <button class="dp-step" type="button" id="dp-minus" aria-label="Fewer dice">−</button>
+          <button class="dp-step" type="button" id="dp-minus" aria-label="Fewer coins">−</button>
           <input type="number" id="dp-amount" min="1" value="1" inputmode="numeric" aria-label="Raise amount" />
-          <button class="dp-step" type="button" id="dp-plus" aria-label="More dice">+</button>
+          <button class="dp-step" type="button" id="dp-plus" aria-label="More coins">+</button>
           <button class="button button-primary" type="button" id="dp-raise">Raise</button>
         </span>
         <button class="button button-ghost" type="button" id="dp-fold">Fold</button>
@@ -202,14 +191,17 @@ import "../styles/dice-poker.css";
   $("dp-minus").addEventListener("click", () => nudge(-1));
   $("dp-plus").addEventListener("click", () => nudge(1));
 
-  const rollCount = $<HTMLInputElement>("dp-roll-count");
-  const nudgeRoll = (d: number) => {
-    const max = Number(rollCount.max) || 0;
-    rollCount.value = String(Math.min(max, Math.max(0, (Number(rollCount.value) || 0) + d)));
-  };
-  $("dp-roll-minus").addEventListener("click", () => nudgeRoll(-1));
-  $("dp-roll-plus").addEventListener("click", () => nudgeRoll(1));
-  $("dp-roll").addEventListener("click", () => act({ type: "roll", count: Number(rollCount.value) }));
+  /** Which of your dice you've picked to lock in; reset each hand. */
+  let picks = [false, false, false, false, false];
+  let picksHand = 0;
+  $("dp-you-dice").addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("button.dp-die");
+    if (!btn || btn.disabled) return;
+    const i = Number(btn.dataset.i);
+    picks[i] = !picks[i];
+    if (last) render(last);
+  });
+  $("dp-lock").addEventListener("click", () => act({ type: "lock", keep: [...picks] }));
 
   // ------------------------------------------------------------ rendering
 
@@ -217,18 +209,34 @@ import "../styles/dice-poker.css";
     1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9],
   };
 
-  function die(value: number | null, opts: { hidden?: boolean; used?: boolean } = {}) {
-    const el = document.createElement("span");
+  interface DieOpts {
+    hidden?: boolean;
+    used?: boolean;
+    /** Lock phase: a button you can click to lock this die in or not. */
+    pick?: { i: number; locked: boolean; enabled: boolean };
+  }
+
+  function die(value: number | null, opts: DieOpts = {}) {
+    const el = document.createElement(opts.pick ? "button" : "span");
     el.className = "dp-die";
     if (opts.hidden) el.classList.add("is-hidden");
     if (opts.used) el.classList.add("is-used");
+    if (opts.pick) {
+      const b = el as HTMLButtonElement;
+      b.type = "button";
+      b.dataset.i = String(opts.pick.i);
+      b.disabled = !opts.pick.enabled;
+      b.classList.add("is-pickable");
+      b.classList.toggle("is-locked", opts.pick.locked);
+      b.setAttribute("aria-pressed", String(opts.pick.locked));
+    }
     if (value === null) {
       el.classList.add("is-unknown");
       el.textContent = "?";
       el.setAttribute("aria-label", "hidden die");
       return el;
     }
-    el.setAttribute("aria-label", String(value));
+    el.setAttribute("aria-label", opts.pick ? `${value}, ${opts.pick.locked ? "locked in" : "re-roll"}` : String(value));
     for (const p of PIPS[value]) {
       const pip = document.createElement("i");
       pip.style.gridArea = `p${p}`;
@@ -238,29 +246,35 @@ import "../styles/dice-poker.css";
   }
 
   /** Mark which of a player's dice make their best hand. */
-  function usedMask(open: number[], hidden: number[], hand: HandValue | undefined) {
+  function usedMask(dice: number[], hand: HandValue | undefined) {
     const left = [...(hand?.dice ?? [])];
-    const take = (v: number) => {
+    return dice.map((v) => {
       const i = left.indexOf(v);
       if (i < 0) return false;
       left.splice(i, 1);
       return true;
-    };
-    return { open: open.map(take), hidden: hidden.map(take) };
+    });
   }
 
-  function fillDice(id: string, values: (number | null)[], opts: { hidden?: boolean; used?: boolean[] } = {}) {
+  function fillDice(id: string, values: (number | null)[], opts: (i: number) => DieOpts = () => ({})) {
     const row = $(id);
-    const prev = row.dataset.sig;
-    const sig = JSON.stringify([values, opts.used]);
-    if (prev === sig) return;
+    const all = values.map((_, i) => opts(i));
+    const sig = JSON.stringify([values, all]);
+    if (row.dataset.sig === sig) return;
+    const prev: (number | null)[] | null = row.dataset.values ? JSON.parse(row.dataset.values) : null;
     row.dataset.sig = sig;
-    row.replaceChildren(...values.map((v, i) => die(v, { hidden: opts.hidden, used: opts.used?.[i] })));
-    // Roll animation only when new dice appear.
-    if (prev !== undefined && values.length) row.querySelectorAll(".dp-die").forEach((d) => d.classList.add("is-rolling"));
+    row.dataset.values = JSON.stringify(values);
+    row.replaceChildren(
+      ...values.map((v, i) => {
+        const el = die(v, all[i]);
+        // Roll animation only for dice that just changed.
+        if (prev && v !== null && prev[i] !== v) el.classList.add("is-rolling");
+        return el;
+      }),
+    );
   }
 
-  const plural = (n: number, one = "die", many = "dice") => `${n} ${n === 1 ? one : many}`;
+  const plural = (n: number, one = "coin", many = "coins") => `${n} ${n === 1 ? one : many}`;
 
   function render(msg: Extract<ServerMessage, { t: "state" }>) {
     const v = msg.view;
@@ -276,7 +290,7 @@ import "../styles/dice-poker.css";
       $("dp-pot").textContent = "0";
       $("dp-status").textContent = `Waiting for someone to join with passcode "${code}".`;
       for (const id of ["dp-opp-stack", "dp-opp-bet", "dp-you-stack", "dp-you-bet", "dp-opp-handname", "dp-you-handname"]) $(id).textContent = "";
-      for (const id of ["dp-opp-open", "dp-opp-hidden", "dp-you-open", "dp-you-hidden"]) fillDice(id, []);
+      for (const id of ["dp-opp-dice", "dp-you-dice"]) fillDice(id, []);
       $("dp-controls").hidden = true;
       return;
     }
@@ -289,30 +303,40 @@ import "../styles/dice-poker.css";
     $("dp-you-bet").textContent = v.you.roundBet ? `bet ${v.you.roundBet}` : "";
 
     const hands = v.result?.hands;
-    const myUsed = usedMask(v.you.open, v.you.hidden, hands?.[me]);
-    const oppHidden = v.opponent.hidden ?? Array(v.opponent.hiddenCount).fill(null);
-    const oppUsed = usedMask(v.opponent.open, v.opponent.hidden ?? [], hands?.[opp]);
-    fillDice("dp-opp-open", v.opponent.open, { used: hands && oppUsed.open });
-    fillDice("dp-opp-hidden", oppHidden, { hidden: true, used: hands && oppUsed.hidden });
-    fillDice("dp-you-open", v.you.open, { used: hands && myUsed.open });
-    fillDice("dp-you-hidden", v.you.hidden, { hidden: true, used: hands && myUsed.hidden });
+    const L = v.legal;
+    const locking = v.phase === "lock";
+    if (picksHand !== v.handNo) {
+      picks = [false, false, false, false, false];
+      picksHand = v.handNo;
+    }
+    const myUsed = hands && usedMask(v.you.dice, hands[me]);
+    const oppUsed = hands && usedMask(v.opponent.dice as number[], hands[opp]);
+    const rerolled = v.phase !== "lock" && v.round === 2;
+    // Your dice are dashed while your opponent can't see them: all of them before the re-roll, the re-rolled ones after.
+    const myHidden = (i: number) => !hands && (!rerolled || !v.you.kept?.[i]);
+    fillDice("dp-opp-dice", v.opponent.dice, (i) => ({ hidden: v.opponent.dice[i] === null, used: oppUsed?.[i] }));
+    fillDice("dp-you-dice", v.you.dice, (i) => ({
+      hidden: myHidden(i),
+      used: myUsed?.[i],
+      pick: locking ? { i, locked: (v.you.kept ?? picks)[i], enabled: L.canLock } : undefined,
+    }));
     $("dp-opp-handname").textContent = hands ? hands[opp].name : "";
     $("dp-you-handname").textContent = hands ? hands[me].name : "";
 
     $("dp-status").textContent = status(v, msg.connected[opp], oppName);
 
-    const L = v.legal;
-    const choosing = v.phase === "roll";
     const betting = v.phase === "bet";
-    $("dp-roll-actions").hidden = !choosing;
-    for (const id of ["dp-roll", "dp-roll-minus", "dp-roll-plus", "dp-roll-count"]) $<HTMLButtonElement>(id).disabled = !L.canChoose;
-    rollCount.max = String(L.maxRoll);
-    if (Number(rollCount.value) > L.maxRoll) rollCount.value = String(L.maxRoll);
-    if (choosing && !L.canChoose) $("dp-roll").textContent = `Rolling ${v.you.chosen}…`;
-    else $("dp-roll").textContent = "Roll hidden";
+    $("dp-lock-actions").hidden = !locking;
+    $<HTMLButtonElement>("dp-lock").disabled = !L.canLock;
+    const rerolls = (v.you.kept ?? picks).filter((k) => !k).length;
+    $("dp-lock").textContent = !L.canLock
+      ? "Waiting for your opponent…"
+      : rerolls === 0
+        ? "Keep all 5"
+        : `Re-roll ${rerolls === 5 ? "all 5" : rerolls}`;
     $("dp-controls").hidden = false;
     $("dp-bet-actions").hidden = !betting;
-    $("dp-after-actions").hidden = betting || choosing;
+    $("dp-after-actions").hidden = betting || locking;
     for (const id of ["dp-check", "dp-fold"]) $<HTMLButtonElement>(id).disabled = !L.yourTurn;
     $("dp-check").textContent = L.canCall ? `Call ${L.toCall}` : "Check";
     const canRaise = L.yourTurn && L.maxRaise > 0;
@@ -342,7 +366,7 @@ import "../styles/dice-poker.css";
     return line
       .replaceAll(them, "Opponent")
       .replaceAll(you, "You")
-      .replace(/\bYou (checks|calls|bets|folds|wins|takes|rolls)\b/g, (_, verb: string) => `You ${verb.slice(0, -1)}`)
+      .replace(/\bYou (checks|calls|bets|folds|wins|takes|re-rolls)\b/g, (_, verb: string) => `You ${verb.slice(0, -1)}`)
       .replace(/\bYou has\b/, "You have")
       .replace(", You ", ", you ")
       .replace(/^(You call \d+ and) raises/, "$1 raise");
@@ -355,17 +379,17 @@ import "../styles/dice-poker.css";
     }
     if (v.phase === "handOver" && v.result) {
       const r = v.result;
-      const who = r.winner === null ? "Tie — the pot is split." : r.winner === v.seat ? `You win ${r.pot} dice` : `${oppName} wins ${r.pot} dice`;
+      const who = r.winner === null ? "Tie — the pot is split." : r.winner === v.seat ? `You win ${plural(r.pot)}` : `${oppName} wins ${plural(r.pot)}`;
       const how = r.reason === "fold" ? (r.winner === v.seat ? " — your opponent folded." : " — you folded.") : r.winner === null ? "" : ` with ${r.hands![r.winner].name}.`;
       return who + how + offline;
     }
-    if (v.phase === "roll") {
-      const them = v.opponent.hasChosen ? " Your opponent has chosen." : "";
-      return v.legal.canChoose
-        ? `Round 2: choose how many dice to wager and roll hidden.${them}${offline}`
-        : `Round 2: waiting for your opponent to choose…${offline}`;
+    if (v.phase === "lock") {
+      const them = v.opponent.hasLocked ? " Your opponent has chosen." : "";
+      return v.legal.canLock
+        ? `Tap the dice you want to lock in. Locked dice are shown to your opponent; the rest are re-rolled hidden.${them}${offline}`
+        : `Waiting for your opponent to choose…${offline}`;
     }
-    const round = "Round 3: bet, raise, call or fold. These dice are wagered, not rolled.";
+    const round = v.round === 1 ? "Betting round 1." : "Betting round 2.";
     const turn = v.legal.yourTurn
       ? v.legal.toCall ? `${oppName} bet ${v.legal.toCall}. Call, raise or fold.` : "Your move: check or bet."
       : "Waiting for your opponent…";

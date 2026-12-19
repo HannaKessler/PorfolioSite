@@ -17,6 +17,7 @@ import {
   newGame,
   nextHand,
   randomRoll,
+  RULES_VERSION,
   RuleError,
   viewFor,
   type Action,
@@ -221,7 +222,8 @@ export class DicePokerRoom extends DurableObject {
     const stored = await this.ctx.storage.get<Partial<Room>>("room");
     return {
       seats: stored?.seats ?? [null, null],
-      game: stored?.game ?? null,
+      // A game saved under older rules is dropped; a new one starts when both players are back.
+      game: stored?.game?.version === RULES_VERSION ? stored.game : null,
       away: stored?.away ?? [null, null],
       lastActive: stored?.lastActive ?? Date.now(),
     };
