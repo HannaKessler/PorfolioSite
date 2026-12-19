@@ -6,7 +6,6 @@ import "../styles/dice-poker.css";
 <section class="dp" id="dice-poker" aria-label="Dice Poker">
   <form class="dp-lobby" id="dp-lobby">
     <p class="dp-lead">Pick a passcode and share it with a friend. The first two people to enter it play each other.</p>
-    <label>Your name <input name="name" maxlength="20" autocomplete="nickname" required /></label>
     <label>Passcode <input name="code" maxlength="32" autocomplete="off" required /></label>
     <button class="button button-primary" type="submit">Join table</button>
     <p class="dp-error" id="dp-lobby-error" role="alert"></p>
@@ -90,24 +89,20 @@ import "../styles/dice-poker.css";
 
   let ws: WebSocket | null = null;
   let code = "";
-  let name = "";
   let leaving = false;
   let retry = 0;
   let last: Extract<ServerMessage, { t: "state" }> | null = null;
 
   const tokenKey = () => `dice-poker:token:${code.toLowerCase()}`;
 
-  // Prefill from the link (?code=) and from last time.
+  // Prefill the passcode from the link (?code=).
   const params = new URLSearchParams(location.search);
-  (lobby.elements.namedItem("name") as HTMLInputElement).value = localStorage.getItem("dice-poker:name") ?? "";
   (lobby.elements.namedItem("code") as HTMLInputElement).value = params.get("code") ?? "";
 
   lobby.addEventListener("submit", (e) => {
     e.preventDefault();
-    name = (lobby.elements.namedItem("name") as HTMLInputElement).value.trim();
     code = (lobby.elements.namedItem("code") as HTMLInputElement).value.trim();
-    if (!name || !code) return;
-    localStorage.setItem("dice-poker:name", name);
+    if (!code) return;
     $("dp-lobby-error").textContent = "";
     leaving = false;
     connect();
@@ -116,7 +111,6 @@ import "../styles/dice-poker.css";
   // A reload in a tab that already holds a seat goes straight back to the table.
   code = params.get("code")?.trim() ?? "";
   if (code && sessionStorage.getItem(tokenKey())) {
-    name = localStorage.getItem("dice-poker:name") ?? "Player";
     connect();
   }
 
@@ -141,7 +135,7 @@ import "../styles/dice-poker.css";
     ws = socket;
     socket.addEventListener("open", () => {
       retry = 0;
-      send({ t: "join", name, token: sessionStorage.getItem(tokenKey()) ?? undefined });
+      send({ t: "join", token: sessionStorage.getItem(tokenKey()) ?? undefined });
     });
     socket.addEventListener("message", (e) => onMessage(JSON.parse(e.data) as ServerMessage));
     socket.addEventListener("close", (e) => {
@@ -251,11 +245,10 @@ import "../styles/dice-poker.css";
     const v = msg.view;
     const me = msg.seat;
     const opp = me === 0 ? 1 : 0;
-    const oppName = msg.names[opp];
+    const oppName = "Your opponent";
 
     $("dp-opp-dot").classList.toggle("is-on", msg.connected[opp]);
-    $("dp-opp-name").textContent = oppName ?? "Waiting for opponent…";
-    $("dp-you-name").textContent = `${msg.names[me] ?? name} (you)`;
+    $("dp-opp-name").textContent = msg.seated[opp] ? "Opponent" : "Waiting for opponent…";
 
     if (!v) {
       $("dp-hand").textContent = "";
@@ -285,7 +278,7 @@ import "../styles/dice-poker.css";
     $("dp-opp-handname").textContent = hands ? hands[opp].name : "";
     $("dp-you-handname").textContent = hands ? hands[me].name : "";
 
-    $("dp-status").textContent = status(v, msg.connected[opp], oppName ?? "Opponent");
+    $("dp-status").textContent = status(v, msg.connected[opp], oppName);
 
     const betting = v.phase === "bet1" || v.phase === "bet2";
     const L = v.legal;
@@ -302,16 +295,27 @@ import "../styles/dice-poker.css";
 
     $("dp-next").hidden = v.phase !== "handOver";
     $<HTMLButtonElement>("dp-next").disabled = v.ready[me];
-    $("dp-next").textContent = v.ready[me] ? `Waiting for ${oppName}…` : "Next hand";
+    $("dp-next").textContent = v.ready[me] ? "Waiting for your opponent…" : "Next hand";
     $("dp-rematch").hidden = v.phase !== "gameOver";
 
     $("dp-log").replaceChildren(
       ...[...v.log].reverse().map((line) => {
         const li = document.createElement("li");
-        li.textContent = line;
+        li.textContent = personalize(line, me);
         return li;
       }),
     );
+  }
+
+  /** Server log lines say "Player 1"/"Player 2"; show them from this player's side. */
+  function personalize(line: string, me: 0 | 1) {
+    const you = `Player ${me + 1}`;
+    const them = `Player ${2 - me}`;
+    return line
+      .replaceAll(them, "Opponent")
+      .replaceAll(you, "You")
+      .replace(/\bYou (checks|calls|bets|folds|wins|takes)\b/g, (_, verb: string) => `You ${verb.slice(0, -1)}`)
+      .replace(/^(You call \d+ and) raises/, "$1 raise");
   }
 
   function status(v: SeatView, oppOnline: boolean, oppName: string) {
@@ -322,7 +326,7 @@ import "../styles/dice-poker.css";
     if (v.phase === "handOver" && v.result) {
       const r = v.result;
       const who = r.winner === null ? "Tie — the pot is split." : r.winner === v.seat ? `You win ${r.pot} dice` : `${oppName} wins ${r.pot} dice`;
-      const how = r.reason === "fold" ? (r.winner === v.seat ? ` — ${oppName} folded.` : " — you folded.") : r.winner === null ? "" : ` with ${r.hands![r.winner].name}.`;
+      const how = r.reason === "fold" ? (r.winner === v.seat ? " — your opponent folded." : " — you folded.") : r.winner === null ? "" : ` with ${r.hands![r.winner].name}.`;
       return who + how + offline;
     }
     const round = v.phase === "bet1"
@@ -330,7 +334,7 @@ import "../styles/dice-poker.css";
       : "Round 3: final bets. These dice aren't rolled.";
     const turn = v.legal.yourTurn
       ? v.legal.toCall ? `${oppName} bet ${v.legal.toCall}. Call, raise or fold.` : "Your move: check or bet."
-      : `Waiting for ${oppName}…`;
+      : "Waiting for your opponent…";
     return `${round} ${turn}${offline}`;
   }
 </script>

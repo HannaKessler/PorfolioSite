@@ -4,7 +4,7 @@ export const WS_PATH = "/api/dice-poker/ws";
 export const MAX_CODE = 32;
 
 export type ClientMessage =
-  | { t: "join"; name: string; token?: string }
+  | { t: "join"; token?: string }
   | { t: "act"; action: Action }
   | { t: "next" }
   | { t: "rematch" }
@@ -16,7 +16,8 @@ export type ServerMessage =
   | {
       t: "state";
       seat: Seat;
-      names: Pair<string | null>;
+      /** Which seats are taken. */
+      seated: Pair<boolean>;
       connected: Pair<boolean>;
       /** null while waiting for the second player. */
       view: SeatView | null;

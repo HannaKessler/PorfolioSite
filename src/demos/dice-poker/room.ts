@@ -21,11 +21,11 @@ import {
 import type { ClientMessage, ServerMessage } from "./protocol";
 
 const IDLE_MS = 60 * 60 * 1000;
-const MAX_NAME = 20;
+/** Players have no names; the log uses these and each page rewrites them as "You" / "Opponent". */
+const SEAT_NAMES: Pair<string> = ["Player 1", "Player 2"];
 
 interface SeatInfo {
   token: string;
-  name: string;
 }
 interface Room {
   seats: Pair<SeatInfo | null>;
@@ -57,7 +57,7 @@ export class DicePokerRoom extends DurableObject {
     const room = await this.load();
     const { seat } = ws.deserializeAttachment() as Attachment;
 
-    if (msg.t === "join") return this.join(ws, room, msg.name, msg.token);
+    if (msg.t === "join") return this.join(ws, room, msg.token);
     if (seat === null) return send(ws, { t: "error", message: "Join the table first." });
 
     if (msg.t === "leave") {
@@ -78,7 +78,7 @@ export class DicePokerRoom extends DurableObject {
         room.game = nextHand(room.game, seat, randomRoll);
       } else if (msg.t === "rematch") {
         if (room.game?.phase !== "gameOver") throw new RuleError("The game isn't over.");
-        room.game = newGame(room.game.names, randomRoll);
+        room.game = newGame(SEAT_NAMES, randomRoll);
       } else {
         throw new RuleError("Unknown message.");
       }
@@ -104,8 +104,7 @@ export class DicePokerRoom extends DurableObject {
     await this.ctx.storage.deleteAll();
   }
 
-  private async join(ws: WebSocket, room: Room, rawName: unknown, token: unknown) {
-    const name = String(rawName ?? "").trim().slice(0, MAX_NAME) || "Player";
+  private async join(ws: WebSocket, room: Room, token: unknown) {
     let seat = room.seats.findIndex((s) => s !== null && typeof token === "string" && s.token === token) as Seat | -1;
     if (seat === -1) {
       seat = room.seats.findIndex((s) => s === null) as Seat | -1;
@@ -114,7 +113,7 @@ export class DicePokerRoom extends DurableObject {
         ws.close(4002, "Room full");
         return;
       }
-      room.seats[seat] = { token: crypto.randomUUID(), name };
+      room.seats[seat] = { token: crypto.randomUUID() };
     }
     // One socket per seat: a newer tab replaces an older one.
     for (const other of this.ctx.getWebSockets()) {
@@ -125,7 +124,7 @@ export class DicePokerRoom extends DurableObject {
     }
     ws.serializeAttachment({ seat } satisfies Attachment);
     if (!room.game && room.seats[0] && room.seats[1]) {
-      room.game = newGame([room.seats[0].name, room.seats[1].name], randomRoll);
+      room.game = newGame(SEAT_NAMES, randomRoll);
     }
     await this.save(room);
     send(ws, { t: "joined", seat, token: room.seats[seat]!.token });
@@ -149,7 +148,7 @@ export class DicePokerRoom extends DurableObject {
       send(ws, {
         t: "state",
         seat,
-        names: [room.seats[0]?.name ?? null, room.seats[1]?.name ?? null],
+        seated: [room.seats[0] !== null, room.seats[1] !== null],
         connected,
         view: room.game ? viewFor(room.game, seat) : null,
       });
