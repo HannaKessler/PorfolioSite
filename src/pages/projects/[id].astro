@@ -8,6 +8,7 @@ import FilmGraphExplorer from "../../components/FilmGraphExplorer.astro";
 import ModelViewer from "../../components/ModelViewer.astro";
 import AgentTraceViewer from "../../components/AgentTraceViewer.astro";
 import DevLog from "../../components/DevLog.astro";
+import DicePoker from "../../components/DicePoker.astro";
 
 export async function getStaticPaths() {
   const projects = await getCollection("projects");
@@ -27,6 +28,7 @@ const isFilmGraph = project.id === "film-graph";
 const isModelViewer = project.id === "model-viewer";
 const isAgentTrace = project.id === "agent-trace-viewer";
 const isDevLog = project.id === "unannounced-game";
+const isDicePoker = project.id === "dice-poker";
 const showAllWork = project.id !== "blender-asset-transformer" && project.id !== "unannounced-game";
 // Full-width demos: intro header, the demo in a frame, then the write-up.
 const isWideDemo = isCatalog || isFilmGraph || isModelViewer || isAgentTrace;
@@ -51,7 +53,17 @@ const isWideDemo = isCatalog || isFilmGraph || isModelViewer || isAgentTrace;
         </div>
       </>
     )}
-    {isSecretNotes ? (
+    {isDicePoker ? (
+      // Bare page: just the game and its rules.
+      <>
+        <DicePoker />
+        <article class="demo-writeup dp-rules">
+          <div class="prose section">
+            <Content />
+          </div>
+        </article>
+      </>
+    ) : isSecretNotes ? (
       <>
         <SecretNotesDemo />
         <article class="demo-writeup">

@@ -44,3 +44,16 @@ Leave `PUBLIC_SECRET_NOTES_API` unset until the Secret notes API is on a public 
 `/status` probes that same API (`/v1/status`, falling back to `/v1/config`) and shows reachability, the upload kill switch, and demo quota.
 
 Local API proxy (`/v1` → `127.0.0.1:8787`) only applies to `npm run dev`.
+
+## Dice Poker server
+
+`/projects/dice-poker` is a two-player game. Static pages are still served straight from `dist/`; only `/api/*` runs the Worker (`src/worker.ts`), which sends each passcode to its own Durable Object room (`src/demos/dice-poker/room.ts`). The binding and migration are in `wrangler.jsonc`, and run on the Workers free plan.
+
+`npm run dev` has no game server. To play locally, build and run the Worker:
+
+```powershell
+npm run build
+npx wrangler dev
+```
+
+Then open http://localhost:8787/projects/dice-poker in two tabs or browsers.

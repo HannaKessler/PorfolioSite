@@ -1,10 +1,19 @@
 {
   "name": "hannakesslerportfolio",
+  "main": "./src/worker.ts",
   "compatibility_date": "2026-09-10",
   "workers_dev": true,
   "preview_urls": true,
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "404-page"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    // Only API routes run the Worker; every other path is a static asset.
+    "run_worker_first": ["/api/*"]
+  },
+  // Dice Poker: one room per passcode.
+  "durable_objects": {
+    "bindings": [{ "name": "DICE_POKER", "class_name": "DicePokerRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DicePokerRoom"] }]
 }

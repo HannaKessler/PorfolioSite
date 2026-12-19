@@ -1,0 +1,340 @@
+---
+import "../styles/demo-layout.css";
+import "../styles/dice-poker.css";
+---
+
+<section class="dp" id="dice-poker" aria-label="Dice Poker">
+  <form class="dp-lobby" id="dp-lobby">
+    <p class="dp-lead">Pick a passcode and share it with a friend. The first two people to enter it play each other.</p>
+    <label>Passcode <input name="code" maxlength="32" autocomplete="off" required /></label>
+    <button class="button button-primary" type="submit">Join table</button>
+    <p class="dp-error" id="dp-lobby-error" role="alert"></p>
+  </form>
+
+  <div class="dp-table" id="dp-table" hidden>
+    <div class="dp-bar">
+      <span>Table <strong id="dp-code"></strong></span>
+      <span id="dp-hand"></span>
+      <button class="dp-link" type="button" id="dp-leave">Leave</button>
+    </div>
+
+    <div class="dp-player dp-opp">
+      <div class="dp-who">
+        <span class="dp-dot" id="dp-opp-dot"></span>
+        <strong id="dp-opp-name">Opponent</strong>
+        <span class="dp-stack" id="dp-opp-stack"></span>
+        <span class="dp-bet" id="dp-opp-bet"></span>
+      </div>
+      <div class="dp-dice-rows">
+        <div class="dp-dice" id="dp-opp-open" aria-label="Opponent's open dice"></div>
+        <div class="dp-dice dp-hidden-row" id="dp-opp-hidden" aria-label="Opponent's hidden dice"></div>
+      </div>
+      <p class="dp-handname" id="dp-opp-handname"></p>
+    </div>
+
+    <div class="dp-center">
+      <div class="dp-pot"><span id="dp-pot">0</span><small>dice in the pot</small></div>
+      <p class="dp-status" id="dp-status" aria-live="polite"></p>
+    </div>
+
+    <div class="dp-player dp-you">
+      <div class="dp-dice-rows">
+        <div class="dp-dice" id="dp-you-open" aria-label="Your open dice"></div>
+        <div class="dp-dice dp-hidden-row" id="dp-you-hidden" aria-label="Your hidden dice"></div>
+      </div>
+      <p class="dp-handname" id="dp-you-handname"></p>
+      <div class="dp-who">
+        <strong id="dp-you-name">You</strong>
+        <span class="dp-stack" id="dp-you-stack"></span>
+        <span class="dp-bet" id="dp-you-bet"></span>
+      </div>
+    </div>
+
+    <div class="dp-controls" id="dp-controls">
+      <div class="dp-actions" id="dp-bet-actions">
+        <button class="button button-primary" type="button" id="dp-check"></button>
+        <span class="dp-raise">
+          <button class="dp-step" type="button" id="dp-minus" aria-label="Fewer dice">−</button>
+          <input type="number" id="dp-amount" min="1" value="1" inputmode="numeric" aria-label="Raise amount" />
+          <button class="dp-step" type="button" id="dp-plus" aria-label="More dice">+</button>
+          <button class="button button-primary" type="button" id="dp-raise">Raise</button>
+        </span>
+        <button class="button button-ghost" type="button" id="dp-fold">Fold</button>
+      </div>
+      <div class="dp-actions" id="dp-after-actions">
+        <button class="button button-primary" type="button" id="dp-next">Next hand</button>
+        <button class="button button-primary" type="button" id="dp-rematch">Rematch</button>
+      </div>
+      <p class="dp-error" id="dp-error" role="alert"></p>
+    </div>
+
+    <details class="dp-log-wrap">
+      <summary>Table log</summary>
+      <ol class="dp-log" id="dp-log"></ol>
+    </details>
+  </div>
+
+  <noscript><p>Dice Poker needs JavaScript.</p></noscript>
+</section>
+
+<script>
+  import type { ClientMessage, ServerMessage } from "../demos/dice-poker/protocol";
+  import { WS_PATH } from "../demos/dice-poker/protocol";
+  import type { Action, HandValue, SeatView } from "../demos/dice-poker/rules";
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const lobby = $<HTMLFormElement>("dp-lobby");
+  const table = $("dp-table");
+  const amount = $<HTMLInputElement>("dp-amount");
+
+  let ws: WebSocket | null = null;
+  let code = "";
+  let leaving = false;
+  let retry = 0;
+  let last: Extract<ServerMessage, { t: "state" }> | null = null;
+
+  const tokenKey = () => `dice-poker:token:${code.toLowerCase()}`;
+
+  // Prefill the passcode from the link (?code=).
+  const params = new URLSearchParams(location.search);
+  (lobby.elements.namedItem("code") as HTMLInputElement).value = params.get("code") ?? "";
+
+  lobby.addEventListener("submit", (e) => {
+    e.preventDefault();
+    code = (lobby.elements.namedItem("code") as HTMLInputElement).value.trim();
+    if (!code) return;
+    $("dp-lobby-error").textContent = "";
+    leaving = false;
+    connect();
+  });
+
+  // A reload in a tab that already holds a seat goes straight back to the table.
+  code = params.get("code")?.trim() ?? "";
+  if (code && sessionStorage.getItem(tokenKey())) {
+    connect();
+  }
+
+  $("dp-leave").addEventListener("click", () => {
+    leaving = true;
+    send({ t: "leave" });
+    ws?.close();
+    sessionStorage.removeItem(tokenKey());
+    showLobby();
+  });
+
+  function showLobby(error = "") {
+    table.hidden = true;
+    lobby.hidden = false;
+    $("dp-lobby-error").textContent = error;
+    last = null;
+  }
+
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(`${proto}//${location.host}${WS_PATH}?code=${encodeURIComponent(code)}`);
+    ws = socket;
+    socket.addEventListener("open", () => {
+      retry = 0;
+      send({ t: "join", token: sessionStorage.getItem(tokenKey()) ?? undefined });
+    });
+    socket.addEventListener("message", (e) => onMessage(JSON.parse(e.data) as ServerMessage));
+    socket.addEventListener("close", (e) => {
+      if (ws !== socket || leaving) return;
+      if (e.code === 4002) return showLobby(`Table "${code}" already has two players. Try another passcode.`);
+      if (e.code === 4003) return showLobby("This table is open in another tab.");
+      if (e.code === 4001) {
+        sessionStorage.removeItem(tokenKey());
+        return showLobby("That table closed after an hour without play.");
+      }
+      if (!last) return showLobby("Couldn't reach the game server. Try again in a moment.");
+      $("dp-status").textContent = "Connection lost. Reconnecting…";
+      setTimeout(connect, Math.min(8000, 1000 * 2 ** retry++));
+    });
+  }
+
+  function send(msg: ClientMessage) {
+    ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
+  }
+  const act = (action: Action) => send({ t: "act", action });
+
+  function onMessage(msg: ServerMessage) {
+    if (msg.t === "joined") {
+      sessionStorage.setItem(tokenKey(), msg.token);
+      lobby.hidden = true;
+      table.hidden = false;
+      $("dp-code").textContent = code;
+      history.replaceState(null, "", `?code=${encodeURIComponent(code)}`);
+    } else if (msg.t === "state") {
+      last = msg;
+      $("dp-error").textContent = "";
+      render(msg);
+    } else if (msg.t === "error") {
+      $("dp-error").textContent = msg.message;
+    }
+  }
+
+  // ------------------------------------------------------------ controls
+
+  $("dp-check").addEventListener("click", () => {
+    const legal = last?.view?.legal;
+    if (legal) act(legal.canCheck ? { type: "check" } : { type: "call" });
+  });
+  $("dp-raise").addEventListener("click", () => act({ type: "raise", amount: Number(amount.value) }));
+  $("dp-fold").addEventListener("click", () => act({ type: "fold" }));
+  $("dp-next").addEventListener("click", () => send({ t: "next" }));
+  $("dp-rematch").addEventListener("click", () => send({ t: "rematch" }));
+  const nudge = (d: number) => {
+    const max = Number(amount.max) || 1;
+    amount.value = String(Math.min(max, Math.max(1, (Number(amount.value) || 1) + d)));
+  };
+  $("dp-minus").addEventListener("click", () => nudge(-1));
+  $("dp-plus").addEventListener("click", () => nudge(1));
+
+  // ------------------------------------------------------------ rendering
+
+  const PIPS: Record<number, number[]> = {
+    1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9],
+  };
+
+  function die(value: number | null, opts: { hidden?: boolean; used?: boolean } = {}) {
+    const el = document.createElement("span");
+    el.className = "dp-die";
+    if (opts.hidden) el.classList.add("is-hidden");
+    if (opts.used) el.classList.add("is-used");
+    if (value === null) {
+      el.classList.add("is-unknown");
+      el.textContent = "?";
+      el.setAttribute("aria-label", "hidden die");
+      return el;
+    }
+    el.setAttribute("aria-label", String(value));
+    for (const p of PIPS[value]) {
+      const pip = document.createElement("i");
+      pip.style.gridArea = `p${p}`;
+      el.append(pip);
+    }
+    return el;
+  }
+
+  /** Mark which of a player's dice make their best hand. */
+  function usedMask(open: number[], hidden: number[], hand: HandValue | undefined) {
+    const left = [...(hand?.dice ?? [])];
+    const take = (v: number) => {
+      const i = left.indexOf(v);
+      if (i < 0) return false;
+      left.splice(i, 1);
+      return true;
+    };
+    return { open: open.map(take), hidden: hidden.map(take) };
+  }
+
+  function fillDice(id: string, values: (number | null)[], opts: { hidden?: boolean; used?: boolean[] } = {}) {
+    const row = $(id);
+    const prev = row.dataset.sig;
+    const sig = JSON.stringify([values, opts.used]);
+    if (prev === sig) return;
+    row.dataset.sig = sig;
+    row.replaceChildren(...values.map((v, i) => die(v, { hidden: opts.hidden, used: opts.used?.[i] })));
+    // Roll animation only when new dice appear.
+    if (prev !== undefined && values.length) row.querySelectorAll(".dp-die").forEach((d) => d.classList.add("is-rolling"));
+  }
+
+  const plural = (n: number, one = "die", many = "dice") => `${n} ${n === 1 ? one : many}`;
+
+  function render(msg: Extract<ServerMessage, { t: "state" }>) {
+    const v = msg.view;
+    const me = msg.seat;
+    const opp = me === 0 ? 1 : 0;
+    const oppName = "Your opponent";
+
+    $("dp-opp-dot").classList.toggle("is-on", msg.connected[opp]);
+    $("dp-opp-name").textContent = msg.seated[opp] ? "Opponent" : "Waiting for opponent…";
+
+    if (!v) {
+      $("dp-hand").textContent = "";
+      $("dp-pot").textContent = "0";
+      $("dp-status").textContent = `Waiting for someone to join with passcode "${code}".`;
+      for (const id of ["dp-opp-stack", "dp-opp-bet", "dp-you-stack", "dp-you-bet", "dp-opp-handname", "dp-you-handname"]) $(id).textContent = "";
+      for (const id of ["dp-opp-open", "dp-opp-hidden", "dp-you-open", "dp-you-hidden"]) fillDice(id, []);
+      $("dp-controls").hidden = true;
+      return;
+    }
+
+    $("dp-hand").textContent = v.phase === "gameOver" ? "Game over" : `Hand ${v.handNo}`;
+    $("dp-pot").textContent = String(v.pot || v.result?.pot || 0);
+    $("dp-opp-stack").textContent = `${plural(v.opponent.stack)} left`;
+    $("dp-you-stack").textContent = `${plural(v.you.stack)} left`;
+    $("dp-opp-bet").textContent = v.opponent.roundBet ? `bet ${v.opponent.roundBet}` : "";
+    $("dp-you-bet").textContent = v.you.roundBet ? `bet ${v.you.roundBet}` : "";
+
+    const hands = v.result?.hands;
+    const myUsed = usedMask(v.you.open, v.you.hidden, hands?.[me]);
+    const oppHidden = v.opponent.hidden ?? Array(v.opponent.hiddenCount).fill(null);
+    const oppUsed = usedMask(v.opponent.open, v.opponent.hidden ?? [], hands?.[opp]);
+    fillDice("dp-opp-open", v.opponent.open, { used: hands && oppUsed.open });
+    fillDice("dp-opp-hidden", oppHidden, { hidden: true, used: hands && oppUsed.hidden });
+    fillDice("dp-you-open", v.you.open, { used: hands && myUsed.open });
+    fillDice("dp-you-hidden", v.you.hidden, { hidden: true, used: hands && myUsed.hidden });
+    $("dp-opp-handname").textContent = hands ? hands[opp].name : "";
+    $("dp-you-handname").textContent = hands ? hands[me].name : "";
+
+    $("dp-status").textContent = status(v, msg.connected[opp], oppName);
+
+    const betting = v.phase === "bet1" || v.phase === "bet2";
+    const L = v.legal;
+    $("dp-controls").hidden = false;
+    $("dp-bet-actions").hidden = !betting;
+    $("dp-after-actions").hidden = betting;
+    for (const id of ["dp-check", "dp-fold"]) $<HTMLButtonElement>(id).disabled = !L.yourTurn;
+    $("dp-check").textContent = L.canCall ? `Call ${L.toCall}` : "Check";
+    const canRaise = L.yourTurn && L.maxRaise > 0;
+    for (const id of ["dp-raise", "dp-minus", "dp-plus", "dp-amount"]) $<HTMLButtonElement>(id).disabled = !canRaise;
+    amount.max = String(Math.max(1, L.maxRaise));
+    if (Number(amount.value) > L.maxRaise) amount.value = String(Math.max(1, L.maxRaise));
+    $("dp-raise").textContent = L.toCall ? "Raise" : "Bet";
+
+    $("dp-next").hidden = v.phase !== "handOver";
+    $<HTMLButtonElement>("dp-next").disabled = v.ready[me];
+    $("dp-next").textContent = v.ready[me] ? "Waiting for your opponent…" : "Next hand";
+    $("dp-rematch").hidden = v.phase !== "gameOver";
+
+    $("dp-log").replaceChildren(
+      ...[...v.log].reverse().map((line) => {
+        const li = document.createElement("li");
+        li.textContent = personalize(line, me);
+        return li;
+      }),
+    );
+  }
+
+  /** Server log lines say "Player 1"/"Player 2"; show them from this player's side. */
+  function personalize(line: string, me: 0 | 1) {
+    const you = `Player ${me + 1}`;
+    const them = `Player ${2 - me}`;
+    return line
+      .replaceAll(them, "Opponent")
+      .replaceAll(you, "You")
+      .replace(/\bYou (checks|calls|bets|folds|wins|takes)\b/g, (_, verb: string) => `You ${verb.slice(0, -1)}`)
+      .replace(/^(You call \d+ and) raises/, "$1 raise");
+  }
+
+  function status(v: SeatView, oppOnline: boolean, oppName: string) {
+    const offline = oppOnline ? "" : ` (${oppName} is disconnected — they can rejoin with the passcode.)`;
+    if (v.phase === "gameOver") {
+      return (v.gameWinner === v.seat ? "You win the game!" : `${oppName} wins the game.`) + " Rematch?" + offline;
+    }
+    if (v.phase === "handOver" && v.result) {
+      const r = v.result;
+      const who = r.winner === null ? "Tie — the pot is split." : r.winner === v.seat ? `You win ${r.pot} dice` : `${oppName} wins ${r.pot} dice`;
+      const how = r.reason === "fold" ? (r.winner === v.seat ? " — your opponent folded." : " — you folded.") : r.winner === null ? "" : ` with ${r.hands![r.winner].name}.`;
+      return who + how + offline;
+    }
+    const round = v.phase === "bet1"
+      ? "Round 2: dice you bet here get rolled hidden."
+      : "Round 3: final bets. These dice aren't rolled.";
+    const turn = v.legal.yourTurn
+      ? v.legal.toCall ? `${oppName} bet ${v.legal.toCall}. Call, raise or fold.` : "Your move: check or bet."
+      : "Waiting for your opponent…";
+    return `${round} ${turn}${offline}`;
+  }
+</script>
