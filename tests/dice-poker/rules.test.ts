@@ -4,6 +4,7 @@ import {
   compareHands,
   evaluateHand,
   legalActions,
+  MAX_HIDDEN_ROLL,
   newGame,
   nextHand,
   OPENING_WAGER,
@@ -67,8 +68,8 @@ describe("game flow", () => {
     expect(s.pot).toBe(2 * OPENING_WAGER);
     expect(s.open).toEqual([[6, 6, 2, 3, 4], [1, 1, 2, 3, 5]]);
     expect(s.phase).toBe("roll");
-    expect(legalActions(s, 0)).toMatchObject({ canChoose: true, maxRoll: 25 });
-    expect(legalActions(s, 1)).toMatchObject({ canChoose: true, maxRoll: 25 });
+    expect(legalActions(s, 0)).toMatchObject({ canChoose: true, maxRoll: MAX_HIDDEN_ROLL });
+    expect(legalActions(s, 1)).toMatchObject({ canChoose: true, maxRoll: MAX_HIDDEN_ROLL });
   });
 
   it("each player picks their own number of hidden dice, with no matching", () => {
@@ -86,11 +87,20 @@ describe("game flow", () => {
 
   it("rejects a second choice, out-of-range counts and betting before choosing", () => {
     let s = start();
-    expect(() => applyAction(s, 0, { type: "roll", count: 26 }, seq(1))).toThrow(RuleError);
+    expect(() => applyAction(s, 0, { type: "roll", count: 6 }, seq(1))).toThrow(RuleError);
     expect(() => applyAction(s, 0, { type: "roll", count: -1 }, seq(1))).toThrow(RuleError);
     expect(() => applyAction(s, 0, { type: "check" }, seq(1))).toThrow(RuleError);
     s = applyAction(s, 0, { type: "roll", count: 2 }, seq(1));
     expect(() => applyAction(s, 0, { type: "roll", count: 1 }, seq(1))).toThrow(RuleError);
+  });
+
+  it("limits the hidden roll to 5 dice, or fewer if that's all a player has", () => {
+    const s = start();
+    expect(MAX_HIDDEN_ROLL).toBe(5);
+    expect(() => applyAction(s, 0, { type: "roll", count: 5 }, seq(1))).not.toThrow();
+    s.stacks[1] = 3;
+    expect(legalActions(s, 1).maxRoll).toBe(3);
+    expect(() => applyAction(s, 1, { type: "roll", count: 4 }, seq(1))).toThrow(RuleError);
   });
 
   it("allows rolling no hidden dice", () => {
@@ -123,9 +133,9 @@ describe("game flow", () => {
   });
 
   it("caps raises at what both players can cover", () => {
-    const s = choose(start(), 0, 21);
+    const s = choose(start(), 0, 0);
     const a = s.opener;
-    expect(s.stacks).toEqual([25, 4]);
+    s.stacks = [25, 4];
     expect(legalActions(s, a).maxRaise).toBe(4);
     expect(() => applyAction(s, a, { type: "raise", amount: 5 }, seq(1))).toThrow(RuleError);
   });
@@ -189,13 +199,13 @@ describe("viewFor", () => {
   const start = () => newGame(["Ann", "Bo"], seq(1, 2, 3, 4, 6, 6, 4, 3, 2, 1));
 
   it("keeps the opponent's choice secret until both have chosen", () => {
-    const s = applyAction(start(), 1, { type: "roll", count: 7 }, seq(1));
+    const s = applyAction(start(), 1, { type: "roll", count: 4 }, seq(1));
     const v = viewFor(s, 0);
     expect(v.opponent.hasChosen).toBe(true);
     expect(v.opponent.stack).toBe(25);
     expect(v.pot).toBe(10);
-    expect(JSON.stringify(v)).not.toContain("7");
-    expect(viewFor(s, 1).you.chosen).toBe(7);
+    expect(v.opponent).not.toHaveProperty("chosen");
+    expect(viewFor(s, 1).you.chosen).toBe(4);
   });
 
   it("hides the opponent's hidden dice before showdown", () => {

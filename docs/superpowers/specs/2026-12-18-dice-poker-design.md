@@ -21,7 +21,7 @@ bench for the mechanic, not a polished product.
 ## Rules (as agreed)
 - Each player starts with **30 dice** *(my call: starting stack)*.
 - **Round 1:** each player wagers 5 dice from their stack into the pot and rolls them in the open. No separate buy-in.
-- **Round 2 — hidden roll** *(revised after launch)*: each player secretly chooses how many dice to wager, 0 up to their whole stack.
+- **Round 2 — hidden roll** *(revised after launch)*: each player secretly chooses how many dice to wager, 0 to 5 (or fewer if that's all they have).
   No matching, no turns. Once both have chosen, each rolls their own number **hidden**.
 - **Round 3 — betting:** check, raise, call or fold; opened by the player whose turn it is to open this hand (alternates each hand).
   A raise can't exceed what either player can still cover. Dice wagered here go into the pot but are **not rolled**.

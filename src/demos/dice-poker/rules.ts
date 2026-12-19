@@ -3,8 +3,8 @@
  *
  * Each hand:
  * 1. Both players wager 5 dice and roll them in the open.
- * 2. "roll": each player secretly chooses how many more dice to wager, 0 or
- *    more. No matching and no turns. Once both have chosen, those dice are
+ * 2. "roll": each player secretly chooses how many more dice to wager, 0 to
+ *    MAX_HIDDEN_ROLL. No matching and no turns. Once both have chosen, those dice are
  *    rolled hidden.
  * 3. "bet": a betting round (check, bet, raise, call, fold). These dice are
  *    only wagered, never rolled.
@@ -14,6 +14,8 @@
 
 export const STARTING_STACK = 30;
 export const OPENING_WAGER = 5;
+/** Most extra dice a player can choose to roll hidden in round 2. */
+export const MAX_HIDDEN_ROLL = 5;
 const LOG_LENGTH = 12;
 
 export type Seat = 0 | 1;
@@ -263,7 +265,7 @@ const NONE: Legal = {
 
 export function legalActions(s: GameState, seat: Seat): Legal {
   if (s.phase === "roll") {
-    return s.chosen[seat] === null ? { ...NONE, canChoose: true, maxRoll: s.stacks[seat] } : NONE;
+    return s.chosen[seat] === null ? { ...NONE, canChoose: true, maxRoll: Math.min(MAX_HIDDEN_ROLL, s.stacks[seat]) } : NONE;
   }
   if (s.phase !== "bet" || s.toAct !== seat) return NONE;
   const opp = other(seat);
