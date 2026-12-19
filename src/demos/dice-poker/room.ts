@@ -10,10 +10,15 @@
  * them the game, then it is given up. A table with nobody left is deleted, so
  * its passcode can be used again straight away. Clicking Leave closes the
  * table for both players at once.
+ *
+ * A computer table (opened with ?bot=1 under a random private code) seats the
+ * bot as player 2. The bot plays from its own view, after a short pause, and
+ * the table goes away when the person leaves.
  */
 import { DurableObject } from "cloudflare:workers";
 import {
   applyAction,
+  legalActions,
   newGame,
   nextHand,
   randomRoll,
@@ -26,12 +31,17 @@ import {
   type Seat,
 } from "./rules";
 import type { ClientMessage, ServerMessage } from "./protocol";
+import { chooseAction, newMemory, observe, type BotMemory } from "./bot";
 
 const IDLE_MS = 60 * 60 * 1000;
 /** How long a disconnected player's seat is held. Override with the DICE_POKER_GRACE_MS var (for testing). */
 const GRACE_MS = 2 * 60 * 1000;
 /** Players have no names; the log uses these and each page rewrites them as "You" / "Opponent". */
 const SEAT_NAMES: Pair<string> = ["Player 1", "Player 2"];
+/** The bot always sits here. */
+const BOT_SEAT: Seat = 1;
+/** How long the bot "thinks" before each move, in ms. */
+const BOT_DELAY: [number, number] = [900, 1800];
 
 interface SeatInfo {
   token: string;
@@ -42,9 +52,13 @@ interface Room {
   /** When each seat's connection dropped; null while connected or empty. */
   away: Pair<number | null>;
   lastActive: number;
+  /** Set for a computer table: what the bot has learned about its opponent. */
+  bot: BotMemory | null;
 }
 interface Attachment {
   seat: Seat | null;
+  /** This socket asked for a computer table. */
+  bot?: boolean;
 }
 
 export class DicePokerRoom extends DurableObject {
@@ -55,7 +69,8 @@ export class DicePokerRoom extends DurableObject {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ seat: null } satisfies Attachment);
+    const bot = new URL(request.url).searchParams.get("bot") === "1";
+    server.serializeAttachment({ seat: null, bot } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -67,9 +82,9 @@ export class DicePokerRoom extends DurableObject {
       return send(ws, { t: "error", message: "Bad message." });
     }
     const room = await this.load();
-    const { seat } = ws.deserializeAttachment() as Attachment;
+    const { seat, bot } = ws.deserializeAttachment() as Attachment;
 
-    if (msg.t === "join") return this.join(ws, room, msg.token);
+    if (msg.t === "join") return this.join(ws, room, msg.token, bot === true);
     if (seat === null) return send(ws, { t: "error", message: "Join the table first." });
 
     // Leave closes the table for both players and frees the passcode.
@@ -86,12 +101,15 @@ export class DicePokerRoom extends DurableObject {
     try {
       if (msg.t === "act") {
         if (!room.game) throw new RuleError("Waiting for an opponent.");
-        room.game = applyAction(room.game, seat, msg.action as Action, randomRoll);
+        const before = room.game;
+        room.game = applyAction(before, seat, msg.action as Action, randomRoll);
+        if (room.bot) observe(room.bot, BOT_SEAT, before, seat, msg.action as Action, room.game);
       } else if (msg.t === "next") {
         if (!room.game) throw new RuleError("Waiting for an opponent.");
         room.game = nextHand(room.game, seat, randomRoll);
       } else if (msg.t === "rematch") {
         if (room.game?.phase !== "gameOver") throw new RuleError("The game isn't over.");
+        // The bot keeps what it learned about this player.
         room.game = newGame(SEAT_NAMES, randomRoll);
       } else {
         throw new RuleError("Unknown message.");
@@ -102,6 +120,41 @@ export class DicePokerRoom extends DurableObject {
     }
     await this.save(room);
     this.broadcast(room);
+    this.wakeBot(room);
+  }
+
+  private botTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** If the bot has something to do, do it after a short pause. */
+  private wakeBot(room: Room) {
+    if (!room.bot || !room.game || this.botTimer) return;
+    const g = room.game;
+    const legal = legalActions(g, BOT_SEAT);
+    const due = g.phase === "handOver" ? !g.ready[BOT_SEAT] : legal.canLock || legal.yourTurn;
+    if (!due) return;
+    const [lo, hi] = BOT_DELAY;
+    this.botTimer = setTimeout(() => {
+      this.botTimer = null;
+      this.ctx.blockConcurrencyWhile(() => this.botMove()).catch((err) => console.error("bot move failed", err));
+    }, lo + Math.random() * (hi - lo));
+  }
+
+  private async botMove() {
+    const room = await this.load();
+    if (!room.bot || !room.game) return;
+    const before = room.game;
+    if (before.phase === "handOver") {
+      if (before.ready[BOT_SEAT]) return;
+      room.game = nextHand(before, BOT_SEAT, randomRoll);
+    } else {
+      const action = chooseAction(viewFor(before, BOT_SEAT), room.bot);
+      if (!action) return;
+      room.game = applyAction(before, BOT_SEAT, action, randomRoll);
+      observe(room.bot, BOT_SEAT, before, BOT_SEAT, action, room.game);
+    }
+    await this.save(room);
+    this.broadcast(room);
+    this.wakeBot(room);
   }
 
   async webSocketClose(ws: WebSocket) {
@@ -161,12 +214,18 @@ export class DicePokerRoom extends DurableObject {
   }
 
   private async wipeIfEmpty(room: Room): Promise<boolean> {
-    if (room.seats[0] || room.seats[1]) return false;
+    const people = room.bot ? [room.seats[0]] : room.seats;
+    if (people.some((s) => s)) return false;
     await this.ctx.storage.deleteAll();
     return true;
   }
 
-  private async join(ws: WebSocket, room: Room, token: unknown) {
+  private async join(ws: WebSocket, room: Room, token: unknown, wantsBot: boolean) {
+    // A new computer table: the bot takes seat 2 before anyone else can.
+    if (wantsBot && !room.seats[0] && !room.seats[1]) {
+      room.seats[BOT_SEAT] = { token: crypto.randomUUID() };
+      room.bot = newMemory();
+    }
     let seat = room.seats.findIndex((s) => s !== null && typeof token === "string" && s.token === token) as Seat | -1;
     if (seat === -1) {
       seat = room.seats.findIndex((s) => s === null) as Seat | -1;
@@ -192,10 +251,12 @@ export class DicePokerRoom extends DurableObject {
     await this.save(room);
     send(ws, { t: "joined", seat, token: room.seats[seat]!.token });
     this.broadcast(room);
+    this.wakeBot(room);
   }
 
-  private connected(): Pair<boolean> {
+  private connected(room?: Room): Pair<boolean> {
     const c: Pair<boolean> = [false, false];
+    if (room?.bot) c[BOT_SEAT] = true;
     for (const ws of this.ctx.getWebSockets()) {
       const { seat } = ws.deserializeAttachment() as Attachment;
       if (seat !== null && ws.readyState === WebSocket.OPEN) c[seat] = true;
@@ -204,7 +265,7 @@ export class DicePokerRoom extends DurableObject {
   }
 
   private broadcast(room: Room) {
-    const connected = this.connected();
+    const connected = this.connected(room);
     for (const ws of this.ctx.getWebSockets()) {
       const { seat } = ws.deserializeAttachment() as Attachment;
       if (seat === null) continue;
@@ -226,6 +287,7 @@ export class DicePokerRoom extends DurableObject {
       game: stored?.game?.version === RULES_VERSION ? stored.game : null,
       away: stored?.away ?? [null, null],
       lastActive: stored?.lastActive ?? Date.now(),
+      bot: stored?.bot ?? null,
     };
   }
 

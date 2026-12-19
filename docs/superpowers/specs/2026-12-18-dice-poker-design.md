@@ -37,6 +37,20 @@ Players bet **coins**; dice are only for making hands.
 Earlier versions wagered dice instead of coins (30-dice stacks, 5 dice wagered and rolled in the open, then extra dice rolled hidden).
 Rooms saved under those rules are dropped when the server loads them.
 
+## Computer opponent (added 2026-12-19, "Stage 1")
+A second lobby option, **Play vs computer**, next to the passcode. Hanna chose Stage 1 of the proposed design for now.
+- **Where it runs:** on the server, as player 2 of a private table (Worker routes `?bot=1` to a Durable Object named
+  `computer\n<random code>`, which no typed passcode can reach). It decides from `viewFor(game, 1)` only, so it can't see hidden dice.
+  It waits 0.9–1.8 s before each move and readies for the next hand on its own. The table is deleted when the person leaves or their seat times out.
+- **Odds (exact):** dice are independent, so final-hand chances are counted exactly: locked dice + k re-rolled dice is at most 7,776 outcomes.
+  Before the re-roll, the opponent is modelled as 5 random dice locked greedily; the opponent's bets weight that model toward stronger hands.
+- **Lock choice:** the one of 32 lock options with the best chance of winning against that model.
+- **Betting:** bet for value above ~62% (round 1) / 66% (round 2), pot-sized above 85%; sometimes check a good hand in round 1;
+  bluff its weakest hands at a rate that rises against players who fold a lot; call when its chance beats the pot odds plus a small margin,
+  calling lighter against players caught bluffing; at most two raises per round.
+- **Reading the player:** counts folds to bets, and round-2 bets that turned out weak at showdown. Kept across rematches.
+- **Not built (Stage 2, if needed):** difficulty levels, and an offline-trained (CFR) strategy.
+
 ## Approaches considered
 - **A. Durable Object game room inside the portfolio's existing Cloudflare Worker — chosen.**
   The server rolls dice, enforces rules, and sends each player only their own view. Free tier. Adds a small Worker script

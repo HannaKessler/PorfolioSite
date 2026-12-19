@@ -25,3 +25,5 @@ Both players start with 100 coins. Each hand:
 4. **Betting round 2.** Same as round 1, but the other player opens.
 
 At the showdown, each player's five dice make a poker hand: five of a kind, four of a kind, full house, straight, three of a kind, two pair, pair, high die. The winner takes the pot, and a tie splits it. A player who folds gives up the pot and keeps their hidden dice secret. The game ends when someone can't pay the ante.
+
+No one to play with? Choose **Play vs computer**. The computer only sees what a player in its seat would see.

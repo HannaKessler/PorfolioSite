@@ -20,7 +20,10 @@ export default {
       }
       const code = (url.searchParams.get("code") ?? "").trim().toLowerCase();
       if (!code || code.length > MAX_CODE) return new Response("Bad passcode", { status: 400 });
-      return env.DICE_POKER.get(env.DICE_POKER.idFromName(code)).fetch(request);
+      // Computer tables get their own names: a newline can't be typed into the passcode box,
+      // so no passcode can ever land on one.
+      const name = url.searchParams.get("bot") === "1" ? `computer\n${code}` : code;
+      return env.DICE_POKER.get(env.DICE_POKER.idFromName(name)).fetch(request);
     }
     return env.ASSETS.fetch(request);
   },
