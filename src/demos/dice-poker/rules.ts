@@ -282,6 +282,7 @@ function endRound(s: GameState, roll: Roller) {
     addLog(s, `Showdown: ${s.names[winner]} wins ${pot} dice with ${hands[winner].name}.`);
   }
   s.pot = 0;
+  s.roundBets = [0, 0];
   s.result = { reason: "showdown", winner, pot, hands };
   s.phase = "handOver";
 }
@@ -322,6 +323,7 @@ export function applyAction(state: GameState, seat: Seat, action: Action, roll: 
       const pot = s.pot;
       s.stacks[opp] += pot;
       s.pot = 0;
+      s.roundBets = [0, 0];
       s.result = { reason: "fold", winner: opp, pot };
       s.phase = "handOver";
       addLog(s, `${who} folds. ${s.names[opp]} takes ${pot} dice.`);

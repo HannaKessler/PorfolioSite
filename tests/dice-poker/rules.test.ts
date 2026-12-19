@@ -120,6 +120,7 @@ describe("game flow", () => {
     s = applyAction(s, a, { type: "call" }, seq(1));
     expect(s.hidden).toEqual([[], []]);
     expect(s.result?.pot).toBe(18);
+    expect(s.roundBets).toEqual([0, 0]);
   });
 
   it("re-raises require matching first", () => {
@@ -145,6 +146,7 @@ describe("game flow", () => {
     expect(s.result).toMatchObject({ reason: "fold", winner: a, pot: 12 });
     expect(s.stacks[a]).toBe(25 - 2 + 12);
     expect(s.stacks[b]).toBe(25);
+    expect(s.roundBets).toEqual([0, 0]);
   });
 
   it("splits a tied pot evenly", () => {
