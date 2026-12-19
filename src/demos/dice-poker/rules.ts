@@ -392,6 +392,10 @@ export function applyAction(state: GameState, seat: Seat, action: Action, roll: 
       break;
     }
     case "fold": {
+      // The part of the other player's bet that nobody called goes back to them; they win the rest.
+      const uncalled = s.roundBets[opp] - s.roundBets[seat];
+      s.stacks[opp] += uncalled;
+      s.pot -= uncalled;
       const pot = s.pot;
       s.stacks[opp] += pot;
       s.pot = 0;

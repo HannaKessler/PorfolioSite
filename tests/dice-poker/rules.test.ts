@@ -153,15 +153,30 @@ describe("game flow", () => {
     expect(() => applyAction(s, a, { type: "check" }, seq(1))).toThrow(RuleError);
   });
 
-  it("a fold in round 1 gives the pot to the other player", () => {
+  it("a fold gives the pot to the other player and returns their uncalled bet", () => {
     let s = start();
     const a = s.opener;
     const b = (1 - a) as Seat;
     s = applyAction(s, a, { type: "raise", amount: 4 }, seq(1));
     s = applyAction(s, b, { type: "fold" }, seq(1));
-    expect(s.result).toMatchObject({ reason: "fold", winner: a, pot: 14 });
-    expect(s.stacks[a]).toBe(95 - 4 + 14);
+    // The 4 nobody called goes back; the pot won is the two antes.
+    expect(s.result).toMatchObject({ reason: "fold", winner: a, pot: 10 });
+    expect(s.stacks[a]).toBe(105);
     expect(s.stacks[b]).toBe(95);
+    expect(s.log.at(-1)).toContain("takes 10 coins");
+  });
+
+  it("only the uncalled part of a re-raise goes back on a fold", () => {
+    let s = start();
+    const a = s.opener;
+    const b = (1 - a) as Seat;
+    s = applyAction(s, a, { type: "raise", amount: 10 }, seq(1));
+    s = applyAction(s, b, { type: "raise", amount: 30 }, seq(1));
+    s = applyAction(s, a, { type: "fold" }, seq(1));
+    // b put in 40, a only 10: 30 goes back to b, who wins the antes (10), a's 10 and their own matching 10.
+    expect(s.result).toMatchObject({ reason: "fold", winner: b, pot: 30 });
+    expect(s.stacks[b]).toBe(95 - 10 + 30);
+    expect(s.stacks[a]).toBe(85);
   });
 
   it("splits a tie evenly and carries an odd coin into the next hand", () => {
