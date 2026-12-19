@@ -3,7 +3,13 @@
  *
  * The room holds the authoritative game, rolls every die, and sends each
  * seat only its own view, so hidden dice never reach the other browser.
- * Uses WebSocket hibernation; the room is wiped after an hour of no activity.
+ * Uses WebSocket hibernation.
+ *
+ * Seats free themselves: a player whose connection drops (closed tab, lost
+ * network) keeps their seat for a short grace period so a reload doesn't cost
+ * them the game, then it is given up. A table with nobody left is deleted, so
+ * its passcode can be used again straight away. Clicking Leave closes the
+ * table for both players at once.
  */
 import { DurableObject } from "cloudflare:workers";
 import {
@@ -21,6 +27,8 @@ import {
 import type { ClientMessage, ServerMessage } from "./protocol";
 
 const IDLE_MS = 60 * 60 * 1000;
+/** How long a disconnected player's seat is held. Override with the DICE_POKER_GRACE_MS var (for testing). */
+const GRACE_MS = 2 * 60 * 1000;
 /** Players have no names; the log uses these and each page rewrites them as "You" / "Opponent". */
 const SEAT_NAMES: Pair<string> = ["Player 1", "Player 2"];
 
@@ -30,6 +38,9 @@ interface SeatInfo {
 interface Room {
   seats: Pair<SeatInfo | null>;
   game: GameState | null;
+  /** When each seat's connection dropped; null while connected or empty. */
+  away: Pair<number | null>;
+  lastActive: number;
 }
 interface Attachment {
   seat: Seat | null;
@@ -60,12 +71,14 @@ export class DicePokerRoom extends DurableObject {
     if (msg.t === "join") return this.join(ws, room, msg.token);
     if (seat === null) return send(ws, { t: "error", message: "Join the table first." });
 
+    // Leave closes the table for both players and frees the passcode.
     if (msg.t === "leave") {
-      room.seats[seat] = null;
-      room.game = null;
-      ws.serializeAttachment({ seat: null } satisfies Attachment);
-      await this.save(room);
-      this.broadcast(room);
+      for (const other of this.ctx.getWebSockets()) {
+        other.serializeAttachment({ seat: null } satisfies Attachment);
+        other.close(other === ws ? 1000 : 4004, other === ws ? "Left" : "Opponent left");
+      }
+      await this.ctx.storage.deleteAll();
+      await this.ctx.storage.deleteAlarm();
       return;
     }
 
@@ -92,16 +105,64 @@ export class DicePokerRoom extends DurableObject {
 
   async webSocketClose(ws: WebSocket) {
     ws.close();
-    this.broadcast(await this.load());
+    await this.dropped(ws);
   }
 
-  async webSocketError() {
-    this.broadcast(await this.load());
+  async webSocketError(ws: WebSocket) {
+    await this.dropped(ws);
   }
 
+  /** A socket went away without leaving: hold its seat for the grace period. */
+  private async dropped(ws: WebSocket) {
+    const { seat } = (ws.deserializeAttachment() as Attachment | null) ?? { seat: null };
+    try {
+      ws.serializeAttachment({ seat: null } satisfies Attachment);
+    } catch {
+      // Already gone; connected() skips closed sockets anyway.
+    }
+    const room = await this.load();
+    if (seat !== null && room.seats[seat] && !this.connected()[seat]) {
+      room.away[seat] = Date.now();
+      await this.persist(room);
+    }
+    this.broadcast(room);
+  }
+
+  /** Frees seats whose grace period ran out, and wipes idle or empty tables. */
   async alarm() {
-    for (const ws of this.ctx.getWebSockets()) ws.close(4001, "Room closed after an hour idle.");
+    const room = await this.load();
+    const now = Date.now();
+    if (now - room.lastActive >= IDLE_MS) {
+      for (const ws of this.ctx.getWebSockets()) ws.close(4001, "Room closed after an hour idle.");
+      await this.ctx.storage.deleteAll();
+      return;
+    }
+    const connected = this.connected();
+    for (const seat of [0, 1] as Seat[]) {
+      const away = room.away[seat];
+      if (away !== null && !connected[seat] && now - away >= this.graceMs()) this.freeSeat(room, seat);
+    }
+    if (await this.wipeIfEmpty(room)) return;
+    await this.persist(room);
+    this.broadcast(room);
+  }
+
+  private graceMs(): number {
+    const v = Number((this.env as { DICE_POKER_GRACE_MS?: string } | undefined)?.DICE_POKER_GRACE_MS);
+    return Number.isFinite(v) && v > 0 ? v : GRACE_MS;
+  }
+
+  /** Giving up a seat ends the game; the other player waits for someone new. */
+  private freeSeat(room: Room, seat: Seat) {
+    room.seats[seat] = null;
+    room.away[seat] = null;
+    room.game = null;
+  }
+
+  private async wipeIfEmpty(room: Room): Promise<boolean> {
+    if (room.seats[0] || room.seats[1]) return false;
     await this.ctx.storage.deleteAll();
+    return true;
   }
 
   private async join(ws: WebSocket, room: Room, token: unknown) {
@@ -115,6 +176,7 @@ export class DicePokerRoom extends DurableObject {
       }
       room.seats[seat] = { token: crypto.randomUUID() };
     }
+    room.away[seat] = null;
     // One socket per seat: a newer tab replaces an older one.
     for (const other of this.ctx.getWebSockets()) {
       if (other !== ws && (other.deserializeAttachment() as Attachment).seat === seat) {
@@ -156,12 +218,27 @@ export class DicePokerRoom extends DurableObject {
   }
 
   private async load(): Promise<Room> {
-    return (await this.ctx.storage.get<Room>("room")) ?? { seats: [null, null], game: null };
+    const stored = await this.ctx.storage.get<Partial<Room>>("room");
+    return {
+      seats: stored?.seats ?? [null, null],
+      game: stored?.game ?? null,
+      away: stored?.away ?? [null, null],
+      lastActive: stored?.lastActive ?? Date.now(),
+    };
   }
 
+  /** Save after a player did something. */
   private async save(room: Room) {
+    room.lastActive = Date.now();
+    await this.persist(room);
+  }
+
+  /** Save and wake up at the next deadline: a held seat running out, or the idle limit. */
+  private async persist(room: Room) {
     await this.ctx.storage.put("room", room);
-    await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
+    const deadlines = [room.lastActive + IDLE_MS];
+    for (const away of room.away) if (away !== null) deadlines.push(away + this.graceMs());
+    await this.ctx.storage.setAlarm(Math.min(...deadlines));
   }
 }
 

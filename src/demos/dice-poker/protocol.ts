@@ -8,7 +8,7 @@ export type ClientMessage =
   | { t: "act"; action: Action }
   | { t: "next" }
   | { t: "rematch" }
-  /** Give up the seat; the game ends and the table waits for a new player. */
+  /** Close the table for both players and free the passcode. */
   | { t: "leave" };
 
 export type ServerMessage =

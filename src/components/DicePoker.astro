@@ -51,6 +51,14 @@ import "../styles/dice-poker.css";
     </div>
 
     <div class="dp-controls" id="dp-controls">
+      <div class="dp-actions" id="dp-roll-actions">
+        <span class="dp-raise">
+          <button class="dp-step" type="button" id="dp-roll-minus" aria-label="Fewer dice">−</button>
+          <input type="number" id="dp-roll-count" min="0" value="0" inputmode="numeric" aria-label="Dice to roll hidden" />
+          <button class="dp-step" type="button" id="dp-roll-plus" aria-label="More dice">+</button>
+          <button class="button button-primary" type="button" id="dp-roll">Roll hidden</button>
+        </span>
+      </div>
       <div class="dp-actions" id="dp-bet-actions">
         <button class="button button-primary" type="button" id="dp-check"></button>
         <span class="dp-raise">
@@ -142,6 +150,10 @@ import "../styles/dice-poker.css";
       if (ws !== socket || leaving) return;
       if (e.code === 4002) return showLobby(`Table "${code}" already has two players. Try another passcode.`);
       if (e.code === 4003) return showLobby("This table is open in another tab.");
+      if (e.code === 4004) {
+        sessionStorage.removeItem(tokenKey());
+        return showLobby("Your opponent left, so the table closed.");
+      }
       if (e.code === 4001) {
         sessionStorage.removeItem(tokenKey());
         return showLobby("That table closed after an hour without play.");
@@ -189,6 +201,15 @@ import "../styles/dice-poker.css";
   };
   $("dp-minus").addEventListener("click", () => nudge(-1));
   $("dp-plus").addEventListener("click", () => nudge(1));
+
+  const rollCount = $<HTMLInputElement>("dp-roll-count");
+  const nudgeRoll = (d: number) => {
+    const max = Number(rollCount.max) || 0;
+    rollCount.value = String(Math.min(max, Math.max(0, (Number(rollCount.value) || 0) + d)));
+  };
+  $("dp-roll-minus").addEventListener("click", () => nudgeRoll(-1));
+  $("dp-roll-plus").addEventListener("click", () => nudgeRoll(1));
+  $("dp-roll").addEventListener("click", () => act({ type: "roll", count: Number(rollCount.value) }));
 
   // ------------------------------------------------------------ rendering
 
@@ -261,7 +282,7 @@ import "../styles/dice-poker.css";
     }
 
     $("dp-hand").textContent = v.phase === "gameOver" ? "Game over" : `Hand ${v.handNo}`;
-    $("dp-pot").textContent = String(v.pot || v.result?.pot || 0);
+    $("dp-pot").textContent = String(v.result ? v.result.pot : v.pot);
     $("dp-opp-stack").textContent = `${plural(v.opponent.stack)} left`;
     $("dp-you-stack").textContent = `${plural(v.you.stack)} left`;
     $("dp-opp-bet").textContent = v.opponent.roundBet ? `bet ${v.opponent.roundBet}` : "";
@@ -280,11 +301,18 @@ import "../styles/dice-poker.css";
 
     $("dp-status").textContent = status(v, msg.connected[opp], oppName);
 
-    const betting = v.phase === "bet1" || v.phase === "bet2";
     const L = v.legal;
+    const choosing = v.phase === "roll";
+    const betting = v.phase === "bet";
+    $("dp-roll-actions").hidden = !choosing;
+    for (const id of ["dp-roll", "dp-roll-minus", "dp-roll-plus", "dp-roll-count"]) $<HTMLButtonElement>(id).disabled = !L.canChoose;
+    rollCount.max = String(L.maxRoll);
+    if (Number(rollCount.value) > L.maxRoll) rollCount.value = String(L.maxRoll);
+    if (choosing && !L.canChoose) $("dp-roll").textContent = `Rolling ${v.you.chosen}…`;
+    else $("dp-roll").textContent = "Roll hidden";
     $("dp-controls").hidden = false;
     $("dp-bet-actions").hidden = !betting;
-    $("dp-after-actions").hidden = betting;
+    $("dp-after-actions").hidden = betting || choosing;
     for (const id of ["dp-check", "dp-fold"]) $<HTMLButtonElement>(id).disabled = !L.yourTurn;
     $("dp-check").textContent = L.canCall ? `Call ${L.toCall}` : "Check";
     const canRaise = L.yourTurn && L.maxRaise > 0;
@@ -314,12 +342,14 @@ import "../styles/dice-poker.css";
     return line
       .replaceAll(them, "Opponent")
       .replaceAll(you, "You")
-      .replace(/\bYou (checks|calls|bets|folds|wins|takes)\b/g, (_, verb: string) => `You ${verb.slice(0, -1)}`)
+      .replace(/\bYou (checks|calls|bets|folds|wins|takes|rolls)\b/g, (_, verb: string) => `You ${verb.slice(0, -1)}`)
+      .replace(/\bYou has\b/, "You have")
+      .replace(", You ", ", you ")
       .replace(/^(You call \d+ and) raises/, "$1 raise");
   }
 
   function status(v: SeatView, oppOnline: boolean, oppName: string) {
-    const offline = oppOnline ? "" : ` (${oppName} is disconnected — they can rejoin with the passcode.)`;
+    const offline = oppOnline ? "" : ` (${oppName} is disconnected. Their seat is held for 2 minutes.)`;
     if (v.phase === "gameOver") {
       return (v.gameWinner === v.seat ? "You win the game!" : `${oppName} wins the game.`) + " Rematch?" + offline;
     }
@@ -329,9 +359,13 @@ import "../styles/dice-poker.css";
       const how = r.reason === "fold" ? (r.winner === v.seat ? " — your opponent folded." : " — you folded.") : r.winner === null ? "" : ` with ${r.hands![r.winner].name}.`;
       return who + how + offline;
     }
-    const round = v.phase === "bet1"
-      ? "Round 2: dice you bet here get rolled hidden."
-      : "Round 3: dice you bet here are also rolled hidden.";
+    if (v.phase === "roll") {
+      const them = v.opponent.hasChosen ? " Your opponent has chosen." : "";
+      return v.legal.canChoose
+        ? `Round 2: choose how many dice to wager and roll hidden.${them}${offline}`
+        : `Round 2: waiting for your opponent to choose…${offline}`;
+    }
+    const round = "Round 3: bet, raise, call or fold. These dice are wagered, not rolled.";
     const turn = v.legal.yourTurn
       ? v.legal.toCall ? `${oppName} bet ${v.legal.toCall}. Call, raise or fold.` : "Your move: check or bet."
       : "Waiting for your opponent…";

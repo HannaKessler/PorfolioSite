@@ -20,8 +20,8 @@ demoUrl: /projects/dice-poker
 Both players start with 30 dice. Each hand has three rounds:
 
 1. **Open roll.** Both players wager 5 dice and roll them where everyone can see.
-2. **Hidden roll.** A betting round: check, bet, raise, call or fold, with dice as the stakes. When the betting ends, each player rolls the dice they bet, and only they see the result.
-3. **Second hidden roll.** Another betting round, opened by the other player. When it ends, each player rolls the dice they bet in secret too.
+2. **Hidden roll.** Each player secretly chooses how many more dice to wager, from none to all they have left. There's no matching: once both have chosen, each rolls their own number of dice, and only they see the result.
+3. **Betting.** A poker-style betting round: check, bet, raise, call or fold, with dice as the stakes. These dice are only wagered, not rolled. Who opens alternates each hand.
 
-At the showdown, each player's best five dice, open and hidden, make a poker hand: five of a kind, four of a kind, full house, straight, three of a kind, two pair, pair, high die. The winner takes the pot, and a tie splits it. A player who folds gives up the pot and keeps their hidden dice secret. The game ends when someone can't cover the 5-dice opening wager.
+At the showdown, each player's best five dice, open and hidden, make a poker hand: five of a kind, four of a kind, full house, straight, three of a kind, two pair, pair, high die. The winner takes the pot. A tie splits it, and an odd die carries over to the next hand. A player who folds gives up the pot and keeps their hidden dice secret. The game ends when someone can't cover the 5-dice opening wager.
 

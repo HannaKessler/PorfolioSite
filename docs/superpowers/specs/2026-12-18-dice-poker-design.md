@@ -21,16 +21,15 @@ bench for the mechanic, not a polished product.
 ## Rules (as agreed)
 - Each player starts with **30 dice** *(my call: starting stack)*.
 - **Round 1:** each player wagers 5 dice from their stack into the pot and rolls them in the open. No separate buy-in.
-- **Round 2 — betting:** players alternate: **check** (if nothing to match), **raise** by N dice, **call**, or **fold**.
-  A raise can't exceed what either player can still cover. Ends when a bet is called or both check.
-  Then each player rolls the dice they wagered this round **hidden** (both roll the same count, since bets were matched).
-- **Round 3 — betting:** same actions, but the *other* player acts first. Dice wagered here are also rolled hidden when the round ends (changed after launch; originally not rolled).
+- **Round 2 — hidden roll** *(revised after launch)*: each player secretly chooses how many dice to wager, 0 up to their whole stack.
+  No matching, no turns. Once both have chosen, each rolls their own number **hidden**.
+- **Round 3 — betting:** check, raise, call or fold; opened by the player whose turn it is to open this hand (alternates each hand).
+  A raise can't exceed what either player can still cover. Dice wagered here go into the pot but are **not rolled**.
 - **Showdown:** each player's best 5-dice hand from all their rolled dice (open 5 + hidden).
   Ranks, high to low: five of a kind, four of a kind, full house, straight (1-5 or 2-6), three of a kind, two pair, pair, high die.
   Ties within a rank break on the dice values (e.g., pair of 6s beats pair of 5s, then kickers).
-  Winner takes the pot; exact tie splits it evenly (always possible, since contributions are matched).
+  Winner takes the pot; a tie splits it evenly, and an odd die carries over to the next hand's pot.
 - **Fold:** the other player takes the pot; the folder's hidden dice stay hidden.
-- Who opens round 2 alternates each hand *(my call)*.
 - **Game over** when a player has fewer than 5 dice at the start of a hand. Then a "Rematch" button resets stacks.
 
 ## Approaches considered
