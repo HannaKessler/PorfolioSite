@@ -1,0 +1,29 @@
+---
+import type { CollectionEntry } from "astro:content";
+
+interface Props {
+  game: CollectionEntry<"games">;
+  links: { href: string; text: string; draft?: boolean }[];
+}
+
+const { game, links } = Astro.props;
+const { title, description, image, listed } = game.data;
+const dev = import.meta.env.DEV;
+---
+
+<article class="dev-game">
+  {image ? (
+    <img class="ta-media" src={image.src} alt={image.alt} />
+  ) : dev && (
+    <div class="ta-media ta-checker"><span>Add media</span></div>
+  )}
+  <h3>{title}{!listed && <span class="wip-badge wip-badge-small">Draft</span>}</h3>
+  {description ? <p>{description}</p> : dev && <p>Add a short description in src/content/games/{game.id}.md</p>}
+  <ul>
+    {links.map(({ href, text, draft }) => (
+      <li>
+        <a href={href}>{text}</a>{draft && <span class="wip-badge wip-badge-small">Draft</span>}
+      </li>
+    ))}
+  </ul>
+</article>

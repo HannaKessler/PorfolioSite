@@ -66,9 +66,8 @@ const outOfStock = isOutOfStock(product);
           }
         </div>
         <div class="os-details">
-          <p class="os-kicker">{product.brand || product.categoryName}</p>
           <h1>{product.title}</h1>
-          <p class="os-meta">{product.categoryName} · {formatRating(product.rating)} stars</p>
+          <p class="os-meta">{[product.brand, product.categoryName].filter(Boolean).join(", ")}, {formatRating(product.rating)} stars</p>
           <p class="os-buy">
             <span class="os-price">{formatMoney(onSale(product) ? product.salePrice : product.price)}</span>
             {onSale(product) && <span class="os-was">{formatMoney(product.price)}</span>}

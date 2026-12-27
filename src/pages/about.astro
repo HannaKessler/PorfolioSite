@@ -5,8 +5,6 @@ import { site } from "../site";
 
 <BaseLayout title="About" description={`About ${site.name}, ${site.role}.`}>
   <div class="container">
-    <p class="eyebrow">About</p>
-    <p class="profile-name">{site.name}</p>
     <h1 class="profile-role">{site.role}</h1>
     <div class="prose">
       {site.intro.map((paragraph) => (

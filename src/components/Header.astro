@@ -1,12 +1,21 @@
 ---
 import { getCollection } from "astro:content";
 import { site } from "../site";
+import { hasGames } from "../techart";
 
+interface Props {
+  /** Tech art pages link only to each other. */
+  standalone?: boolean;
+}
+
+const { standalone = false } = Astro.props;
 const demos = (await getCollection("projects"))
   .filter((project) => project.data.listed && project.data.kind === "demo")
   .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+const showGames = await hasGames();
 const pathname = Astro.url.pathname;
-const isHome = pathname === "/";
+// These pages open with the banner, which has its own navigation.
+const hasHero = pathname === "/" || pathname === "/games" || pathname === "/games/";
 
 function current(href: string) {
   return pathname === href || pathname.startsWith(`${href}/`) ? "page" : undefined;
@@ -19,12 +28,13 @@ function demoCurrent(id: string) {
 ---
 
 {
-  !isHome && (
+  !hasHero && (
     <header class="site-header">
       <div class="header-inner">
-        <a class="logo" href="/">{site.name}</a>
-        <nav class="nav" aria-label="Primary">
+        <a class="logo" href={standalone ? "/games" : "/"}>{site.name}</a>
+        {!standalone && <nav class="nav" aria-label="Primary">
           <a href="/">Home</a>
+          {showGames && <a href="/games">Games</a>}
           <div class="nav-menu">
             <button
               type="button"
@@ -50,7 +60,7 @@ function demoCurrent(id: string) {
           <a href="/professional-journey" aria-current={current("/professional-journey")}>
             Professional Journey
           </a> */}
-        </nav>
+        </nav>}
       </div>
     </header>
   )
@@ -65,13 +75,6 @@ function demoCurrent(id: string) {
       menu.classList.toggle("is-open", open);
       trigger.setAttribute("aria-expanded", String(open));
     }
-
-    const measure = () => {
-      menu.style.setProperty("--tab-w", `${trigger.getBoundingClientRect().width}px`);
-    };
-    measure();
-    document.fonts?.ready.then(measure);
-    new ResizeObserver(measure).observe(trigger);
 
     trigger.addEventListener("click", () => {
       setOpen(!menu.classList.contains("is-open"));

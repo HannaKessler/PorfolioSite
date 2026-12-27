@@ -1,0 +1,22 @@
+---
+import type { CollectionEntry } from "astro:content";
+
+interface Props {
+  project: CollectionEntry<"projects">;
+  /** Cards show a still; the piece's own page plays the video. */
+  card?: boolean;
+}
+
+const { project, card = false } = Astro.props;
+const { image, video, title } = project.data;
+---
+
+{
+  video && !card ? (
+    <video class="ta-media" src={video} poster={image?.src} aria-label={image?.alt ?? title} controls muted loop playsinline preload="metadata" />
+  ) : image ? (
+    <img class="ta-media" src={image.src} alt={image.alt} loading={card ? "lazy" : "eager"} />
+  ) : (
+    <div class="ta-media ta-checker"><span>Add media</span></div>
+  )
+}

@@ -1,0 +1,34 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import About from "../components/About.astro";
+import Hero from "../components/Hero.astro";
+import GameGroup from "../components/GameGroup.astro";
+import DevGame from "../components/DevGame.astro";
+import { site } from "../site";
+import { getJamGames, getShippedGames, getDevGames } from "../techart";
+
+const shippedGames = await getShippedGames();
+const jamGames = await getJamGames();
+const devGames = await getDevGames();
+---
+
+<BaseLayout title="Games" description="Hanna Kessler, Game Developer and 3D Technical Artist." standalone>
+  <Hero subtitle="Game Developer and 3D Technical Artist" standalone />
+  <div class="container rows">
+    <About />
+    <section class="games" style={`--shipped: ${shippedGames.length}`}>
+      <GameGroup title="Shipped Games" games={shippedGames} />
+      <GameGroup title="Game Jams" games={jamGames} carousel>
+        <a class="games-link" href={site.links.itch} rel="noreferrer">itch.io</a>
+      </GameGroup>
+    </section>
+    {devGames.length > 0 && (
+      <section>
+        <h2>Projects in Development</h2>
+        <div class="dev-games">
+          {devGames.map(({ game, links }) => <DevGame game={game} links={links} />)}
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>

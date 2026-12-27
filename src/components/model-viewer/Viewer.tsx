@@ -409,7 +409,7 @@ export default function Viewer() {
           camera={{ fov: 40, position: [3, 2.2, 3.6], near: 0.01, far: 1000 }}
           gl={{ antialias: true, preserveDrawingBuffer: false }}
           onCreated={({ gl }) => {
-            gl.setClearColor("#f6f5f3");
+            gl.setClearColor("#f9fafb");
             gl.toneMapping = THREE.ACESFilmicToneMapping;
             // Time every frame the same way as the other panes: CPU time inside
             // the render call, GPU time from a timer query around it.

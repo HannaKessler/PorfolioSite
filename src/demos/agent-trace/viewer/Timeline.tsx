@@ -6,11 +6,11 @@ const ROW_H = 30;
 const LABEL_FRACTION = 0.42;
 
 export const OP_COLORS: Record<string, string> = {
-  invoke_agent: "#5f5c58",
-  step: "#a9a49e",
+  invoke_agent: "#5c6a80",
+  step: "#a3afc0",
   chat: "#2f6db5",
   execute_tool: "#1f7a4d",
-  pause: "#cfcbc6",
+  pause: "#b5c0d1",
 };
 const ERROR_COLOR = "#d0102c";
 
@@ -105,7 +105,7 @@ export function Timeline({ rows, totalMs, openEndMs, selectedId, onSelect, colla
       }
       if (row.id === selectedId) {
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = "#1a1816";
+        ctx.strokeStyle = "#415161";
         ctx.lineWidth = 2;
         ctx.strokeRect(x0 - 1, y + 7, w + 2, ROW_H - 14);
       }

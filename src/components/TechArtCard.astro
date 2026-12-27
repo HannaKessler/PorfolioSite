@@ -1,0 +1,23 @@
+---
+import type { CollectionEntry } from "astro:content";
+import TechArtMedia from "./TechArtMedia.astro";
+import { areas } from "../techart";
+
+interface Props {
+  project: CollectionEntry<"projects">;
+}
+
+const { project } = Astro.props;
+const { title, description, listed } = project.data;
+---
+
+<a class="card" href={`/projects/${project.id}`}>
+  <TechArtMedia project={project} card />
+  <div class="card-body">
+    <h3>{title}{!listed && <span class="wip-badge wip-badge-small">Draft</span>}</h3>
+    <p>{description}</p>
+    <div class="meta-row">
+      {project.data.areas.map((area) => <span class="tag">{areas[area]}</span>)}
+    </div>
+  </div>
+</a>

@@ -1,0 +1,177 @@
+---
+import { render, type CollectionEntry } from "astro:content";
+
+interface Props {
+  title: string;
+  games: (CollectionEntry<"shipped"> | CollectionEntry<"jams">)[];
+  /** Two rows of small thumbnails that scroll sideways. */
+  carousel?: boolean;
+}
+
+const { title, games, carousel = false } = Astro.props;
+const entries = await Promise.all(
+  games.map(async (game) => ({
+    ...game.data,
+    id: `${game.collection}-${game.id}`,
+    file: `src/content/${game.collection}/${game.id}.md`,
+    written: Boolean(game.body?.trim()),
+    heading: ("studio" in game.data && game.data.studio) || game.data.title,
+    linkText: "linkText" in game.data ? game.data.linkText : "See it here.",
+    year: "date" in game.data ? game.data.date.getUTCFullYear() : undefined,
+    Content: (await render(game)).Content,
+  })),
+);
+---
+
+<div class:list={["games-group", carousel ? "games-carousel" : "games-row"]}>
+  <div class="games-head">
+    <h2>{title}</h2>
+    <slot />
+    {carousel && (
+      <div class="games-arrows" hidden>
+        <button type="button" data-scroll="-1" aria-label={`Previous ${title}`}>‹</button>
+        <button type="button" data-scroll="1" aria-label={`More ${title}`}>›</button>
+      </div>
+    )}
+  </div>
+  <div class="games-window">
+    <div class="games-thumbs">
+      {entries.map((game) => (
+        <button type="button" class="game" aria-expanded="false" aria-controls={game.id}>
+          <img src={game.image} alt={game.title} />
+          {game.year && <span class="game-year">{game.year}</span>}
+        </button>
+      ))}
+    </div>
+  </div>
+</div>
+<div class="games-panels">
+  {entries.map(({ id, file, url, heading, tags, linkText, written, Content }) => (
+    <div class="game-drop" id={id} hidden>
+      {written && (
+        <div class="game-about">
+          <h3>{heading}</h3>
+          {tags.map((tag) => <span class="game-tag">{tag}</span>)}
+        </div>
+      )}
+      {written ? <Content /> : import.meta.env.DEV && <p>Add your write-up in {file}</p>}
+      <a href={url} rel="noreferrer">{linkText}</a>
+    </div>
+  ))}
+</div>
+
+<script>
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  /** Run a layout change, then glide each thumbnail from its old place and size to its new one. */
+  function glide(track: HTMLElement, thumbs: HTMLElement[], change: () => void) {
+    // Measured from the track, so thumbnails don't glide when the whole group moves down the page.
+    const measure = (thumb: HTMLElement) => {
+      const { left, top } = track.getBoundingClientRect();
+      const box = thumb.getBoundingClientRect();
+      return { left: box.left - left, top: box.top - top, width: box.width, height: box.height };
+    };
+    const before = thumbs.map(measure);
+    thumbs.forEach((thumb) => thumb.getAnimations().forEach((animation) => animation.cancel()));
+    // Off until the glide ends, or the row scrolls to follow the moving thumbnails.
+    track.style.scrollSnapType = "none";
+    change();
+
+    const glides = thumbs.map((thumb, i) => {
+      if (reducedMotion.matches) return;
+      const from = before[i];
+      const to = measure(thumb);
+      const x = from.left - to.left;
+      const y = from.top - to.top;
+      if (Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(from.width - to.width) < 1) return;
+      return thumb.animate(
+        [
+          {
+            transformOrigin: "0 0",
+            transform: `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})`,
+          },
+          { transformOrigin: "0 0", transform: "none" },
+        ],
+        { duration: 350, easing: "ease-in-out" },
+      );
+    });
+    return Promise.allSettled(glides.map((animation) => animation?.finished)).then(() => {
+      if (!thumbs.some((thumb) => thumb.getAnimations().length)) track.style.scrollSnapType = "";
+    });
+  }
+
+  document.querySelectorAll(".games").forEach((section) => {
+    const thumbs = [...section.querySelectorAll<HTMLButtonElement>(".game")];
+    const track = section.querySelector<HTMLElement>(".games-carousel .games-thumbs");
+    const arrows = section.querySelector<HTMLElement>(".games-arrows");
+
+    // One panel open at a time, across every group in the section.
+    const toggle = (thumb: HTMLButtonElement) => {
+      const opening = thumb.getAttribute("aria-expanded") !== "true";
+      thumbs.forEach((other) => {
+        const open = opening && other === thumb;
+        other.setAttribute("aria-expanded", String(open));
+        const panel = document.getElementById(other.getAttribute("aria-controls") ?? "");
+        if (panel) panel.hidden = !open;
+      });
+    };
+
+    if (!track || !arrows) {
+      thumbs.forEach((thumb) => thumb.addEventListener("click", () => toggle(thumb)));
+      return;
+    }
+
+    /** Scroll distance from one page to the next; pages are narrower while a thumbnail is open. */
+    const pageWidth = () => {
+      const { paddingLeft, columnGap } = getComputedStyle(track);
+      return track.clientWidth - parseFloat(paddingLeft) + parseFloat(columnGap);
+    };
+
+    // An open thumbnail in the carousel grows into the left spot until its panel closes.
+    const moving = thumbs.filter((thumb) => track.contains(thumb));
+    const findOpen = () => moving.find((thumb) => thumb.getAttribute("aria-expanded") === "true");
+    let returnTo = 0;
+
+    thumbs.forEach((thumb) => {
+      thumb.addEventListener("click", () => {
+        glide(track, moving, () => {
+          const wasOpen = findOpen();
+          let left = track.scrollLeft;
+          if (!wasOpen) returnTo = left;
+          toggle(thumb);
+          const isOpen = findOpen();
+
+          if (isOpen && !wasOpen) left = Math.ceil(left / pageWidth() - 0.01) * pageWidth();
+          if (wasOpen && !isOpen) left = returnTo;
+          track.scrollTo({ left, behavior: "instant" });
+
+          // Closing after scrolling elsewhere: go to the page of eight the thumbnail is on.
+          if (wasOpen && !isOpen) {
+            const x = wasOpen.getBoundingClientRect().left - track.getBoundingClientRect().left;
+            const page = Math.floor(moving.indexOf(wasOpen) / 8);
+            if (x < -1 || x > track.clientWidth) track.scrollTo({ left: page * pageWidth(), behavior: "instant" });
+          }
+        }).then(update);
+      });
+    });
+
+    const buttons = arrows.querySelectorAll<HTMLButtonElement>("[data-scroll]");
+
+    const update = () => {
+      const end = track.scrollWidth - track.clientWidth;
+      arrows.hidden = end <= 1;
+      buttons.forEach((button) => {
+        button.disabled = button.dataset.scroll === "1" ? track.scrollLeft >= end - 1 : track.scrollLeft <= 1;
+      });
+    };
+
+    buttons.forEach((button) => {
+      button.addEventListener("click", () => {
+        track.scrollBy({ left: Number(button.dataset.scroll) * pageWidth() });
+      });
+    });
+    track.addEventListener("scroll", update, { passive: true });
+    new ResizeObserver(update).observe(track);
+    update();
+  });
+</script>

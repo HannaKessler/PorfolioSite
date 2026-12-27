@@ -38,7 +38,7 @@ export interface CustomRenderer {
 export type GpuTimeListener = (ms: number) => void;
 
 /** Background, matching the three.js and Babylon.js panes (sRGB, not tone mapped). */
-export const CLEAR_SRGB = [0xf6 / 255, 0xf5 / 255, 0xf3 / 255] as const;
+export const CLEAR_SRGB = [0xf9 / 255, 0xfa / 255, 0xfb / 255] as const;
 
 /**
  * Lighting shared by both shaders, set to the three.js pane's values:

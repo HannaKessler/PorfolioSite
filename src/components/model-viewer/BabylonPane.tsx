@@ -68,7 +68,7 @@ function createWorld(canvas: HTMLCanvasElement): World {
   const scene = new Scene(engine);
   // Match three.js: right-handed, same background, ACES tone mapping.
   scene.useRightHandedSystem = true;
-  scene.clearColor = Color4.FromHexString("#f6f5f3ff");
+  scene.clearColor = Color4.FromHexString("#f9fafbff");
   scene.imageProcessingConfiguration.toneMappingEnabled = true;
   scene.imageProcessingConfiguration.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
 
@@ -88,7 +88,7 @@ function createWorld(canvas: HTMLCanvasElement): World {
   fill.intensity = 0.4;
 
   const grid = new GridMaterial("grid", scene);
-  grid.mainColor = Color3.FromHexString("#f6f5f3");
+  grid.mainColor = Color3.FromHexString("#f9fafb");
   grid.lineColor = Color3.FromHexString("#b3aea7");
   grid.opacity = 0.9;
   grid.backFaceCulling = false;

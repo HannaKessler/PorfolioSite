@@ -1,0 +1,42 @@
+---
+import type { CollectionEntry } from "astro:content";
+import TechArtMedia from "./TechArtMedia.astro";
+import { areas } from "../techart";
+
+interface Props {
+  project: CollectionEntry<"projects">;
+}
+
+const { project } = Astro.props;
+const { title, description, tagline, tags, role, credits, githubUrl, liveUrl, listed } = project.data;
+const facts = [
+  { label: "Areas", value: project.data.areas.map((area) => areas[area]).join(", ") },
+  { label: "Tools", value: tags.join(", ") },
+  { label: "My role", value: role },
+  { label: "Credits", value: credits },
+].filter((fact) => fact.value);
+---
+
+<h1>{title}{!listed && <span class="wip-badge wip-badge-small">Draft</span>}</h1>
+<p class="lede">{tagline ?? description}</p>
+<TechArtMedia project={project} />
+<div class="ta-body">
+  <div class="prose">
+    <slot />
+  </div>
+  <aside class="ta-facts" aria-label="Project details">
+    <dl>
+      {facts.map((fact) => (
+        <div>
+          <dt>{fact.label}</dt>
+          <dd>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+    <div class="actions">
+      {githubUrl && <a class="button button-ghost" href={githubUrl} rel="noreferrer">GitHub</a>}
+      {liveUrl && <a class="button button-ghost" href={liveUrl} rel="noreferrer">Live Site</a>}
+      <a class="button button-ghost" href="/games">All Games</a>
+    </div>
+  </aside>
+</div>

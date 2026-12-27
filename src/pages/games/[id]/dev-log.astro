@@ -1,0 +1,26 @@
+---
+// A game's dev log, on a page with no links into the rest of the site.
+import { getEntry } from "astro:content";
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import DevLog from "../../../components/DevLog.astro";
+import { getGamePages, hasDevLog } from "../../../techart";
+
+export async function getStaticPaths() {
+  const pages = await getGamePages();
+  const logged = await Promise.all(pages.map(({ props }) => hasDevLog(props.project.id)));
+  return pages.filter((_, i) => logged[i]);
+}
+
+const project = await getEntry(Astro.props.project);
+const title = `${project.data.title} Dev Log`;
+---
+
+<BaseLayout title={title} description={`${title} by Hanna Kessler.`} standalone>
+  <div class="container">
+    <h1 id="devlog-heading">{title}</h1>
+    <DevLog projectId={project.id} heading={false} />
+    <div class="actions section">
+      <a class="button button-ghost" href="/games">All Games</a>
+    </div>
+  </div>
+</BaseLayout>

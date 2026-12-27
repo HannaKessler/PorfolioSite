@@ -40,7 +40,7 @@ export function cardHtml(product: Product, query: string) {
       <span class="os-card-price"><span class="os-price">${price}</span><span class="os-stock ${stockClass(product.availabilityStatus)}">${esc(product.availabilityStatus)}</span></span>
       ${was}
       <span class="os-title" title="${esc(product.title)}">${esc(product.title)}</span>
-      <span class="os-meta">${esc(product.brand || product.categoryName)} · ${esc(formatRating(product.rating))} stars</span>
+      <span class="os-meta">${esc(product.brand || product.categoryName)}, ${esc(formatRating(product.rating))} stars</span>
     </span>
   </a>`;
 }

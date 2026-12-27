@@ -3,7 +3,7 @@ title: Dice Poker
 description: A two-player online dice game prototype. Roll five dice in secret, bet, lock in the dice you like and re-roll the rest, then bet again before the showdown. Find an opponent with a shared passcode.
 pubDate: 2026-12-18
 featured: false
-listed: true
+listed: false
 status: Prototype
 tags:
   - TypeScript

@@ -17,6 +17,16 @@ Open http://localhost:4321
 2. Fill in `githubUrl`, `liveUrl`, and/or `demoUrl`
 3. Put screenshots in `public/images/projects/`
 
+### Tech art pieces
+
+Files with `kind: techart` appear on `/games`, and the first three (lowest `order`) on the home page. Projects in Development comes from `src/content/games/`: one box per file, linking to every piece whose `game` is that file's name, plus the write-up and dev log of its `project`. The Shipped Games row comes from `src/content/shipped/`; text below the second `---` in each file is the write-up in its dropdown, under a heading and tags from `studio` and `tags`. Game Jams works the same way from `src/content/jams/`, newest `date` first, with the title as the heading and `linkText` for the link.
+
+1. Fill in one of the drafts in `src/content/projects/`, or copy one to start a new piece
+2. Put media in `public/images/projects/`, then uncomment `image` and `video` at the top of the file
+3. Set `listed: true` and push to publish it
+
+While `listed` is `false`, a piece only shows in `npm run dev`. Cloudflare rejects any single file over 25 MB, so compress videos first.
+
 On-site demos can live at a route such as `/projects/<name>` and be linked with `demoUrl`.
 
 Site-wide name, email, and profile links live in `src/site.ts`.

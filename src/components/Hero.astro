@@ -1,0 +1,62 @@
+---
+import { getCollection } from "astro:content";
+import { hasGames } from "../techart";
+import { site } from "../site";
+
+const demos = (await getCollection("projects"))
+  .filter((project) => project.data.listed && project.data.kind === "demo")
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+const showGames = await hasGames();
+
+interface Props {
+  /** Shown under the name. */
+  subtitle?: string;
+  /** Leave out links into this site, for pages handed out on their own. */
+  standalone?: boolean;
+}
+
+const { subtitle, standalone = false } = Astro.props;
+---
+
+<section class="hero">
+  <div class="hero-inner">
+    {site.role && !subtitle ? (
+      <>
+        <p class="hero-kicker">{site.name}</p>
+        <h1>{site.role}</h1>
+      </>
+    ) : (
+      <h1>{site.name}</h1>
+    )}
+    {subtitle && <p class="hero-subtitle">{subtitle}</p>}
+    <nav class="hero-tabs" aria-label="Sections">
+      {!standalone && (
+        <>
+          {showGames && <a href="/games">Games</a>}
+          <div class="nav-menu">
+            <button
+              type="button"
+              class="nav-trigger"
+              aria-expanded="false"
+              aria-haspopup="true"
+              aria-controls="hero-demo-menu"
+            >
+              Demos
+            </button>
+            <ul class="nav-dropdown" id="hero-demo-menu">
+              {demos.map((project) => (
+                <li>
+                  <a href={`/projects/${project.id}`}>{project.data.title}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
+      <a href={site.links.linkedin} rel="noreferrer">LinkedIn</a>
+      {/* Hidden until the Professional Journey page is filled out. <a href="/professional-journey">Professional Journey</a> */}
+      <a href={site.links.itch} rel="noreferrer">Game Jams</a>
+      {!standalone && <a href={site.links.github} rel="noreferrer">Repo</a>}
+    </nav>
+  </div>
+</section>

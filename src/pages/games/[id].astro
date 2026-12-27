@@ -1,0 +1,27 @@
+---
+// A game's write-up, on a page with no links into the rest of the site.
+import { getEntry, render } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { getGamePages, hasDevLog } from "../../techart";
+
+export const getStaticPaths = getGamePages;
+
+const project = await getEntry(Astro.props.project);
+const { title, description, tagline } = project.data;
+const { Content } = await render(project);
+const devLog = (await hasDevLog(project.id)) && `/games/${Astro.params.id}/dev-log`;
+---
+
+<BaseLayout title={title} description={description} standalone>
+  <div class="container">
+    <h1>{title}</h1>
+    {tagline && <p class="lede">{tagline}</p>}
+    <div class="prose section">
+      <Content />
+    </div>
+    <div class="actions section">
+      {devLog && <a class="button button-ghost" href={devLog}>Dev Log</a>}
+      <a class="button button-ghost" href="/games">All Games</a>
+    </div>
+  </div>
+</BaseLayout>

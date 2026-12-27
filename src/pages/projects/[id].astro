@@ -9,9 +9,14 @@ import ModelViewer from "../../components/ModelViewer.astro";
 import AgentTraceViewer from "../../components/AgentTraceViewer.astro";
 import DevLog from "../../components/DevLog.astro";
 import DicePoker from "../../components/DicePoker.astro";
+import TechArtPiece from "../../components/TechArtPiece.astro";
+import { isVisible } from "../../techart";
 
 export async function getStaticPaths() {
-  const projects = await getCollection("projects");
+  // Tech art drafts get no page on the published site.
+  const projects = (await getCollection("projects")).filter(
+    (project) => project.data.kind !== "techart" || isVisible(project),
+  );
   return projects.map((project) => ({
     params: { id: project.id },
     props: { project },
@@ -29,12 +34,13 @@ const isModelViewer = project.id === "model-viewer";
 const isAgentTrace = project.id === "agent-trace-viewer";
 const isDevLog = project.id === "unannounced-game";
 const isDicePoker = project.id === "dice-poker";
+const isTechArt = project.data.kind === "techart";
 const showAllWork = project.id !== "blender-asset-transformer" && project.id !== "unannounced-game";
 // Full-width demos: intro header, the demo in a frame, then the write-up.
 const isWideDemo = isCatalog || isFilmGraph || isModelViewer || isAgentTrace;
 ---
 
-<BaseLayout title={title} description={description}>
+<BaseLayout title={title} description={description} standalone={isTechArt}>
   <div class:list={["container", (isSecretNotes || isWideDemo) && "demo-project", isWideDemo && "os-wide"]}>
     {isWideDemo && (
       <>
@@ -53,7 +59,11 @@ const isWideDemo = isCatalog || isFilmGraph || isModelViewer || isAgentTrace;
         </div>
       </>
     )}
-    {isDicePoker ? (
+    {isTechArt ? (
+      <TechArtPiece project={project}>
+        <Content />
+      </TechArtPiece>
+    ) : isDicePoker ? (
       // Bare page: just the game and its rules.
       <>
         <DicePoker />
@@ -94,7 +104,6 @@ const isWideDemo = isCatalog || isFilmGraph || isModelViewer || isAgentTrace;
       </article>
     ) : (
       <>
-        <p class="eyebrow">{isDevLog ? "Dev Log" : "Software"}</p>
         <div class="project-hero">
           <div>
             <h1>{title}</h1>

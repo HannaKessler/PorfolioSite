@@ -3,9 +3,11 @@ import { getCollection, render } from "astro:content";
 
 interface Props {
   projectId: string;
+  /** False when the page title already says Dev Log; give that title the id devlog-heading. */
+  heading?: boolean;
 }
 
-const { projectId } = Astro.props;
+const { projectId, heading = true } = Astro.props;
 
 const entries = (await getCollection("devlog"))
   .filter((entry) => entry.data.project === projectId)
@@ -33,7 +35,7 @@ function formatDate(date: Date) {
 ---
 
 <section class="devlog" aria-labelledby="devlog-heading">
-  <h2 id="devlog-heading">Dev Log</h2>
+  {heading && <h2 id="devlog-heading">Dev Log</h2>}
   <ol class="devlog-list">
     {
       rendered.map(({ entry, Content }) => (
