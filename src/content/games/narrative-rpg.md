@@ -6,5 +6,5 @@ image:
   alt: A tan cat with a bushy tail in a sunny meadow, under a large tree
 project: unannounced-game # write-up at /games/narrative-rpg
 order: 2
-listed: false # true puts it on the live site
+listed: true # false hides it from the live site
 ---
