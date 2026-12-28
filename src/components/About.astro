@@ -1,25 +1,28 @@
 ---
+// Text placed inside <About> replaces the usual intro and experience list.
 import { site } from "../site";
 ---
 
 <section class="profile" id="about">
   <div class="profile-copy">
     <h2 class="profile-role">About</h2>
-    {site.intro.map((paragraph) => (
-      <p class="profile-bio">{paragraph}</p>
-    ))}
-    {site.experience.length > 0 && (
-      <>
-        <p class="profile-bio">I have experience in:</p>
-        <ul class="experience">
-          {site.experience.map((item) => (
-            <li>
-              <span>{item.title}:</span> {item.detail}
-            </li>
-          ))}
-        </ul>
-      </>
-    )}
+    <slot>
+      {site.intro.map((paragraph) => (
+        <p class="profile-bio">{paragraph}</p>
+      ))}
+      {site.experience.length > 0 && (
+        <>
+          <p class="profile-bio">I have experience in:</p>
+          <ul class="experience">
+            {site.experience.map((item) => (
+              <li>
+                <span>{item.title}:</span> {item.detail}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </slot>
     {/* Hidden until the Professional Journey page is filled out. <a class="button button-ghost button-small" href="/professional-journey">Professional Journey</a> */}
   </div>
   <div class="profile-media">

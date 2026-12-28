@@ -10,7 +10,7 @@ import AgentTraceViewer from "../../components/AgentTraceViewer.astro";
 import DevLog from "../../components/DevLog.astro";
 import DicePoker from "../../components/DicePoker.astro";
 import TechArtPiece from "../../components/TechArtPiece.astro";
-import { isVisible } from "../../techart";
+import { hasDevLog, isVisible } from "../../techart";
 
 export async function getStaticPaths() {
   // Tech art drafts get no page on the published site.
@@ -32,7 +32,7 @@ const isCatalog = project.id === "catalog";
 const isFilmGraph = project.id === "film-graph";
 const isModelViewer = project.id === "model-viewer";
 const isAgentTrace = project.id === "agent-trace-viewer";
-const isDevLog = project.id === "unannounced-game";
+const showDevLog = await hasDevLog(project.id);
 const isDicePoker = project.id === "dice-poker";
 const isTechArt = project.data.kind === "techart";
 const showAllWork = project.id !== "blender-asset-transformer" && project.id !== "unannounced-game";
@@ -137,7 +137,7 @@ const isWideDemo = isCatalog || isFilmGraph || isModelViewer || isAgentTrace;
         <div class="prose section">
           <Content />
         </div>
-        {isDevLog && <DevLog projectId={project.id} />}
+        {showDevLog && <DevLog projectId={project.id} />}
       </>
     )}
   </div>

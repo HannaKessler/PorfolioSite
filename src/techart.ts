@@ -41,8 +41,11 @@ export async function getDemoPages() {
   return games.flatMap((game) => (game.data.demo ? [{ params: { id: game.id }, props: { game, demo: game.data.demo } }] : []));
 }
 
+/** Dev logs are hidden for now. True brings back their pages, links and place on project pages. */
+const showDevLogs: boolean = false;
+
 export async function hasDevLog(projectId: string) {
-  return (await getCollection("devlog")).some((log) => log.data.project === projectId);
+  return showDevLogs && (await getCollection("devlog")).some((log) => log.data.project === projectId);
 }
 
 /** Projects in Development, each with a link to its demo, or links to its write-ups and dev log. */

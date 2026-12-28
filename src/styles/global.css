@@ -594,6 +594,13 @@ h3 {
   color: var(--accent);
 }
 
+.prose p > video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+
 .profile-copy .button {
   margin-top: 0.85rem;
 }

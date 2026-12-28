@@ -13,6 +13,8 @@ tags:
   - Blender
 ---
 
+<video src="/videos/narrative-rpg/movement.mp4" width="1280" height="720" aria-label="The cat running, jumping between beams and posts, and climbing a tree in a test level" autoplay muted loop playsinline controls></video>
+
 This game is inspired by Warriors (Warrior Cats), a book series I loved as a child. At its core, it's a Fallout: New Vegas-style RPG, but with cats. The player creates a customized character, explores the environment, meets other cats, and builds relationships with individuals and groups. The game features hunting, herb gathering and healing, stealth, and real-time "paw to paw" combat. The focus is on the fantasy of bringing your own character to life, and on making choices that shape how the story plays out and how other characters treat you.
 
 ## Systems

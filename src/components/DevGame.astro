@@ -9,14 +9,14 @@ interface Props {
 const { game, links } = Astro.props;
 const { title, description, image } = game.data;
 const dev = import.meta.env.DEV;
-// The picture opens the demo too.
-const demoPage = game.data.demo && links[0].href;
+// The picture opens the first link too: the demo or the write-up.
+const mainLink = links[0];
 ---
 
 <article class="dev-game">
   {image ? (
-    demoPage ? (
-      <a href={demoPage} aria-label={`${title} Demo`}><img class="ta-media" src={image.src} alt={image.alt} /></a>
+    mainLink ? (
+      <a href={mainLink.href} aria-label={`${title} ${mainLink.text}`}><img class="ta-media" src={image.src} alt={image.alt} /></a>
     ) : (
       <img class="ta-media" src={image.src} alt={image.alt} />
     )
