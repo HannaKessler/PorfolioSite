@@ -15,6 +15,7 @@
     "filmgraph:typecheck": "tsc -p tsconfig.filmgraph.json",
     "filmgraph:check-seed": "tsx filmgraph/check-seed-size.ts",
     "agenttrace:samples": "tsx scripts/record-samples.ts",
+    "demo:add": "node scripts/add-demo.mjs",
     "test": "vitest run",
     "test:unit": "vitest run --exclude tests/film-graph/contract.test.ts",
     "test:contract": "vitest run tests/film-graph/contract.test.ts",

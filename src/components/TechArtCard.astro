@@ -8,13 +8,13 @@ interface Props {
 }
 
 const { project } = Astro.props;
-const { title, description, listed } = project.data;
+const { title, description } = project.data;
 ---
 
 <a class="card" href={`/projects/${project.id}`}>
   <TechArtMedia project={project} card />
   <div class="card-body">
-    <h3>{title}{!listed && <span class="wip-badge wip-badge-small">Draft</span>}</h3>
+    <h3>{title}</h3>
     <p>{description}</p>
     <div class="meta-row">
       {project.data.areas.map((area) => <span class="tag">{areas[area]}</span>)}

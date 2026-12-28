@@ -8,7 +8,7 @@ interface Props {
 }
 
 const { project } = Astro.props;
-const { title, description, tagline, tags, role, credits, githubUrl, liveUrl, listed } = project.data;
+const { title, description, tagline, tags, role, credits, githubUrl, liveUrl } = project.data;
 const facts = [
   { label: "Areas", value: project.data.areas.map((area) => areas[area]).join(", ") },
   { label: "Tools", value: tags.join(", ") },
@@ -17,7 +17,7 @@ const facts = [
 ].filter((fact) => fact.value);
 ---
 
-<h1>{title}{!listed && <span class="wip-badge wip-badge-small">Draft</span>}</h1>
+<h1>{title}</h1>
 <p class="lede">{tagline ?? description}</p>
 <TechArtMedia project={project} />
 <div class="ta-body">

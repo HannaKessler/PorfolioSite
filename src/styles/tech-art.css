@@ -109,40 +109,23 @@
   grid-template-rows: repeat(2, auto);
   grid-auto-columns: var(--col);
   grid-auto-flow: column dense;
+  /* Room for the bottom row's hover shadow, which would be cut off otherwise. */
+  margin-bottom: -0.5rem;
+  padding-bottom: 0.5rem;
   overflow: auto hidden;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
 
-/* Each page of eight reads across the top row, then the second row. */
+/* The first half reads across the top row, then the rest across the second. */
 .games-carousel .game {
   grid-row: 1;
+  scroll-snap-align: start;
 }
 
-.games-carousel .games-thumbs:not(:has([aria-expanded="true"])) .game {
-  &:nth-child(8n + 1) {
-    scroll-snap-align: start;
-  }
-
-  &:nth-child(8n + 5),
-  &:nth-child(8n + 6),
-  &:nth-child(8n + 7),
-  &:nth-child(8n + 8) {
-    grid-row: 2;
-  }
-}
-
-/* With one open there's room for two columns, so a page is four of the rest. */
-.games-carousel .games-thumbs:has([aria-expanded="true"]) .game {
-  &:nth-child(4n + 1 of [aria-expanded="false"]) {
-    scroll-snap-align: start;
-  }
-
-  &:nth-child(4n + 3 of [aria-expanded="false"]),
-  &:nth-child(4n + 4 of [aria-expanded="false"]) {
-    grid-row: 2;
-  }
+.games-carousel .game.lower {
+  grid-row: 2;
 }
 
 /* The rest move over, and scroll underneath the open one. */
@@ -344,6 +327,64 @@
 
   .dev-game + .dev-game {
     margin: 0 0 0 -1px;
+  }
+}
+
+/* A demo plays in a fixed-size window, narrower only when the screen is. */
+.demo-window {
+  position: relative;
+  box-sizing: content-box;
+  width: 960px;
+  max-width: calc(100% - 2px);
+  height: 540px;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+}
+
+.demo-window iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* Covers the demo while it loads. */
+.demo-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 1.5rem;
+  background: #fff;
+  text-align: center;
+}
+
+/* Two videos of the same size, stacked on narrow screens. */
+.video-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.video-pair video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+
+@media (max-width: 48rem) {
+  .video-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Upright phones get a tall window, with page left around it to scroll by. */
+@media (max-width: 48rem) and (orientation: portrait) {
+  .demo-window {
+    height: 75svh;
   }
 }
 

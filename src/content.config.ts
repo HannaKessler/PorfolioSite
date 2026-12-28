@@ -57,7 +57,7 @@ const devlog = defineCollection({
   }),
 });
 
-/** Projects in Development on /games. */
+/** Projects in Development on /games. The text below the settings is the write-up under the demo. */
 const games = defineCollection({
   loader: glob({ base: "./src/content/games", pattern: "**/*.md" }),
   schema: z.object({
@@ -66,6 +66,8 @@ const games = defineCollection({
     image: z.object({ src: z.string(), alt: z.string() }).optional(),
     /** Project whose write-up shows at /games/<file name>, and its dev log at /games/<file name>/dev-log. */
     project: reference("projects").optional(),
+    /** Web build's page, in public. It plays at /games/<file name>/demo, and becomes the box's only link. */
+    demo: z.string().optional(),
     order: z.number().default(100),
     listed: z.boolean().default(true),
   }),
@@ -99,6 +101,8 @@ const jams = defineCollection({
     linkText: z.string().default("See it here."),
     /** The day the jam ended. */
     date: z.coerce.date(),
+    /** Set to false to take the game off the page. */
+    listed: z.boolean().default(true),
   }),
 });
 

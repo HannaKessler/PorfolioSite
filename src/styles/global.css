@@ -434,6 +434,22 @@ h3 {
   color: #fff;
 }
 
+/* A slight shadow under images and buttons, only while the pointer is on them. */
+@media (hover: hover) {
+  .button:not(:disabled):hover,
+  .games-link:hover,
+  .games-arrows button:not(:disabled):hover,
+  .game:hover,
+  .ta-media:hover,
+  .card-media:hover,
+  .project-cover:hover,
+  .profile-photo:hover,
+  .devlog .gif-player:hover,
+  .devlog .prose :not(.gif-player) > img:hover {
+    box-shadow: 0 6px 6px -4px rgb(28 35 43 / 40%);
+  }
+}
+
 .section {
   margin-top: 2.5rem;
 }

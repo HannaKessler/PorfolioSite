@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SuikaRedux</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; }
+      #unity-canvas { display: block; width: 100%; height: 100%; outline: none; background: #fff; touch-action: none; }
+      #track { position: fixed; left: 50%; top: 50%; width: min(320px, 60%); height: 6px; transform: translate(-50%, -50%); background: #e6e9eb; }
+      #fill { width: 0; height: 100%; background: #415161; }
+      #message { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; font: 16px/1.65 Montserrat, sans-serif; color: #415161; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="track"><div id="fill"></div></div>
+    <div id="message" role="alert"></div>
+    <script>
+      const canvas = document.getElementById("unity-canvas");
+      const track = document.getElementById("track");
+      const fill = document.getElementById("fill");
+
+      function fail(text) {
+        const message = document.getElementById("message");
+        track.style.display = "none";
+        message.textContent = text;
+        message.style.display = "flex";
+      }
+
+      const config = {
+        arguments: [],
+        dataUrl: "Build/ShaderDemo.data.unityweb",
+        frameworkUrl: "Build/ShaderDemo.framework.js.unityweb",
+        codeUrl: "Build/ShaderDemo.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "DefaultCompany",
+        productName: "SuikaRedux",
+        productVersion: "0.1.0",
+        // Four times the pixels is a lot of flesh to shade; past 1.5 the difference hardly shows.
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+      };
+
+      async function start() {
+        // The skin is baked by compute shaders, which only WebGPU has.
+        const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
+        if (!adapter) {
+          fail("WebGPU is not available in this browser.");
+          return;
+        }
+        const script = document.createElement("script");
+        script.src = "Build/ShaderDemo.loader.js";
+        script.onerror = () => fail("Build/ShaderDemo.loader.js could not be loaded.");
+        script.onload = () => createUnityInstance(canvas, config, (progress) => { fill.style.width = 100 * progress + "%"; })
+          .then((instance) => { window.unityInstance = instance; track.style.display = "none"; canvas.focus(); })
+          .catch((error) => fail(String(error)));
+        document.body.appendChild(script);
+      }
+
+      start();
+    </script>
+  </body>
+</html>

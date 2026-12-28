@@ -36,8 +36,8 @@ const entries = await Promise.all(
   </div>
   <div class="games-window">
     <div class="games-thumbs">
-      {entries.map((game) => (
-        <button type="button" class="game" aria-expanded="false" aria-controls={game.id}>
+      {entries.map((game, i) => (
+        <button type="button" class:list={["game", { lower: carousel && i >= entries.length / 2 }]} aria-expanded="false" aria-controls={game.id}>
           <img src={game.image} alt={game.title} />
           {game.year && <span class="game-year">{game.year}</span>}
         </button>
@@ -132,6 +132,12 @@ const entries = await Promise.all(
     const findOpen = () => moving.find((thumb) => thumb.getAttribute("aria-expanded") === "true");
     let returnTo = 0;
 
+    /** Split the closed thumbnails evenly, first half on top, so the rows end together. */
+    const setRows = () => {
+      const rest = moving.filter((thumb) => thumb !== findOpen());
+      rest.forEach((thumb, i) => thumb.classList.toggle("lower", i >= rest.length / 2));
+    };
+
     thumbs.forEach((thumb) => {
       thumb.addEventListener("click", () => {
         glide(track, moving, () => {
@@ -139,17 +145,16 @@ const entries = await Promise.all(
           let left = track.scrollLeft;
           if (!wasOpen) returnTo = left;
           toggle(thumb);
+          setRows();
           const isOpen = findOpen();
 
-          if (isOpen && !wasOpen) left = Math.ceil(left / pageWidth() - 0.01) * pageWidth();
           if (wasOpen && !isOpen) left = returnTo;
           track.scrollTo({ left, behavior: "instant" });
 
-          // Closing after scrolling elsewhere: go to the page of eight the thumbnail is on.
+          // Closing after opening another from further along: scroll to the thumbnail.
           if (wasOpen && !isOpen) {
             const x = wasOpen.getBoundingClientRect().left - track.getBoundingClientRect().left;
-            const page = Math.floor(moving.indexOf(wasOpen) / 8);
-            if (x < -1 || x > track.clientWidth) track.scrollTo({ left: page * pageWidth(), behavior: "instant" });
+            if (x < -1 || x > track.clientWidth) track.scrollBy({ left: x, behavior: "instant" });
           }
         }).then(update);
       });

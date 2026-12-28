@@ -1,0 +1,66 @@
+---
+// A game's playable demo and write-up, on a page with no links into the rest of the site.
+import { render } from "astro:content";
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import { getDemoPages } from "../../../techart";
+
+export const getStaticPaths = getDemoPages;
+
+const { game, demo } = Astro.props;
+const title = `${game.data.title} Demo`;
+const { Content } = await render(game);
+---
+
+<BaseLayout title={title} description={`${title} by Hanna Kessler.`} standalone>
+  <div class="container">
+    <h1>{title}</h1>
+    <div class="demo-window">
+      <iframe src={demo} title={title}></iframe>
+      <p class="demo-loading" role="status">Loading</p>
+    </div>
+    {game.body && (
+      <div class="prose section">
+        <Content />
+      </div>
+    )}
+    <div class="actions section">
+      <a class="button button-ghost" href="/games">All Games</a>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  // The browser compiles the demo's shaders the first time it draws them, which freezes it for a while.
+  // The loading screen stays up until the demo has run without a freeze for a few seconds.
+  const FREEZE_MS = 250;
+  const SMOOTH_MS = 3000;
+  const GIVE_UP_MS = 90000;
+
+  type DemoWindow = Window & { unityInstance?: { SendMessage(object: string, method: string): void } };
+
+  const frame = document.querySelector<HTMLIFrameElement>(".demo-window iframe")!;
+  const loading = document.querySelector<HTMLElement>(".demo-loading")!;
+  const start = performance.now();
+  let last = start;
+  let smoothSince = start;
+
+  function check() {
+    const now = performance.now();
+    const demo = frame.contentWindow as DemoWindow | null;
+    const unity = demo?.unityInstance;
+    if (!unity || now - last > FREEZE_MS) smoothSince = now;
+    last = now;
+
+    // The demo shows its own message when it can't run.
+    const message = demo?.document.getElementById("message");
+    const failed = message?.style.display === "flex";
+    if (failed || now - smoothSince > SMOOTH_MS || (unity && now - start > GIVE_UP_MS)) {
+      loading.remove();
+      // Blobs have been dropping behind the loading screen, so empty the box and start again.
+      if (!failed) unity?.SendMessage("Shader Demo", "Reroll");
+      return;
+    }
+    requestAnimationFrame(check);
+  }
+  requestAnimationFrame(check);
+</script>
