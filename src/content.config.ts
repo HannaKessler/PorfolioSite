@@ -99,6 +99,8 @@ const jams = defineCollection({
     tags: z.array(z.string()).default([]),
     /** Text of the link to the game. */
     linkText: z.string().default("See it here."),
+    /** Shown to the right of the write-up: one path, or a list of them. */
+    screenshot: z.union([z.string(), z.array(z.string())]).default([]),
     /** The day the jam ended. */
     date: z.coerce.date(),
     /** Set to false to take the game off the page. */

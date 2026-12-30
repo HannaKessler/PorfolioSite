@@ -1,6 +1,7 @@
 ---
 title: "Gossamer"
 image: /images/jams/gossamer.jpg
+screenshot: /images/jams/screenshots/gossamer.jpg
 url: https://hannakessler.itch.io/gossamer
 tags: [4 People, 10 Days, Unity]
 linkText: Download it here!

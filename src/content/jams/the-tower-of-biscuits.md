@@ -1,6 +1,7 @@
 ---
 title: "The Tower of Biscuits"
 image: /images/jams/the-tower-of-biscuits.jpg
+screenshot: /images/jams/screenshots/the-tower-of-biscuits.jpg
 url: https://hannakessler.itch.io/the-tower-of-biscuits
 tags: [4 People, 7 Days, Unity]
 linkText: Download it here!

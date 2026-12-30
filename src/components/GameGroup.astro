@@ -17,6 +17,7 @@ const entries = await Promise.all(
     written: Boolean(game.body?.trim()),
     heading: ("studio" in game.data && game.data.studio) || game.data.title,
     linkText: "linkText" in game.data ? game.data.linkText : "See it here.",
+    screenshots: "screenshot" in game.data ? [game.data.screenshot].flat() : [],
     year: "date" in game.data ? game.data.date.getUTCFullYear() : undefined,
     Content: (await render(game)).Content,
   })),
@@ -46,16 +47,23 @@ const entries = await Promise.all(
   </div>
 </div>
 <div class="games-panels">
-  {entries.map(({ id, file, url, heading, tags, linkText, written, Content }) => (
+  {entries.map(({ id, file, url, title, heading, tags, linkText, screenshots, written, Content }) => (
     <div class="game-drop" id={id} hidden>
-      {written && (
-        <div class="game-about">
-          <h3>{heading}</h3>
-          {tags.map((tag) => <span class="game-tag">{tag}</span>)}
+      <div class="game-text">
+        {written && (
+          <div class="game-about">
+            <h3>{heading}</h3>
+            {tags.map((tag) => <span class="game-tag">{tag}</span>)}
+          </div>
+        )}
+        {written ? <Content /> : import.meta.env.DEV && <p>Add your write-up in {file}</p>}
+        <a href={url} rel="noreferrer">{linkText}</a>
+      </div>
+      {screenshots.length > 0 && (
+        <div class="game-screenshots">
+          {screenshots.map((src) => <img src={src} alt={`${title} gameplay`} loading="lazy" />)}
         </div>
       )}
-      {written ? <Content /> : import.meta.env.DEV && <p>Add your write-up in {file}</p>}
-      <a href={url} rel="noreferrer">{linkText}</a>
     </div>
   ))}
 </div>

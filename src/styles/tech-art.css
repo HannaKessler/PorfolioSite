@@ -34,6 +34,10 @@
   margin: 0;
 }
 
+.games-note {
+  margin-right: auto;
+}
+
 .games-link {
   margin-right: auto;
   padding: 0 0.6rem;
@@ -202,8 +206,9 @@
 }
 
 .game-drop {
-  display: grid;
-  gap: 0.75rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
   margin-top: -1px;
   padding: var(--pad);
   border: 1px solid var(--line);
@@ -212,6 +217,13 @@
 
 .game-drop[hidden] {
   display: none;
+}
+
+.game-text {
+  display: grid;
+  flex: 1;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
 .game-drop p {
@@ -236,6 +248,21 @@
   line-height: 1.2;
 }
 
+/* To the right of the write-up; underneath it on phones. */
+.game-screenshots {
+  display: grid;
+  gap: 0.75rem;
+  width: 36%;
+  max-width: 20rem;
+}
+
+.game-screenshots img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
 .game-drop a {
   justify-self: start;
   font-weight: 600;
@@ -243,6 +270,17 @@
 
 .game-drop a:hover {
   color: var(--accent);
+}
+
+@media (max-width: 40rem) {
+  .game-drop {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .game-screenshots {
+    width: 100%;
+  }
 }
 
 /* Side by side, with both groups' panels sharing the full-width row below.

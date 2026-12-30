@@ -1,6 +1,9 @@
 ---
 title: "Bobbin' For Apples"
 image: /images/jams/bobbin-for-apples.jpg
+screenshot:
+  - /images/jams/screenshots/bobbin-for-apples.jpg
+  - /images/jams/screenshots/bobbin-for-apples-2.jpg
 url: https://hannakessler.itch.io/bobbin-for-apples
 tags: [3 People, 14 Days, Unity]
 linkText: Download it here!

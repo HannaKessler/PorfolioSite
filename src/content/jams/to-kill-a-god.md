@@ -1,6 +1,7 @@
 ---
 title: "To Kill a God"
 image: /images/jams/to-kill-a-god.jpg
+screenshot: /images/jams/screenshots/to-kill-a-god.jpg
 url: https://hannakessler.itch.io/to-kill-a-god
 tags: [10 People, 14 Days, Unity]
 linkText: Download it here!

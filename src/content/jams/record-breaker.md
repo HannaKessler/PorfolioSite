@@ -1,6 +1,7 @@
 ---
 title: "Record Breaker"
 image: /images/jams/record-breaker.jpg
+screenshot: /images/jams/screenshots/record-breaker.jpg
 url: https://hannakessler.itch.io/record-breaker
 tags: [5 People, 1 Month, Unity]
 linkText: Download it here!

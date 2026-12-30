@@ -16,10 +16,12 @@ const devGames = await getDevGames();
   <Hero subtitle="Game Developer and 3D Technical Artist" standalone />
   <div class="container rows">
     <About>
-      <p class="profile-bio">I am a game developer with 2.5 years of professional experience in the Casino industry, 4+ years of professional experience in software development, and a full year of experience wearing several hats as an indie dev. I recruit for and lead a team of developers and artists competing in game jam competitions. My specialty is developing gameplay systems and tooling for Unity, and using the artist pipeline (Blender/Maya, Substance, Unity) to help artists make their work game ready and bring it to life. Outside of software, I enjoy exploring the intersection of technology and traditional art practices, particularly using CAD, 3D printing, and CNC machining in my ceramics work.</p>
+      <p class="profile-bio">I am a game developer with 2.5 years of professional experience in the Digital Casino industry, 4+ years of professional experience in software development, and a full year of experience wearing several hats as an indie dev. I recruit for and lead a team of developers and artists competing in game jam competitions. My specialty is developing gameplay systems and tooling for Unity, and using the artist pipeline (Blender/Maya, Substance, Unity) to help artists make their work game ready and bring it to life. Outside of software, I enjoy exploring the intersection of technology and traditional art practices, particularly using CAD, 3D printing, and CNC machining in my ceramics work.</p>
     </About>
     <section class="games" style={`--shipped: ${shippedGames.length}`}>
-      <GameGroup title="Shipped Games" games={shippedGames} />
+      <GameGroup title="Shipped Games" games={shippedGames}>
+        <span class="games-note">(iGaming)</span>
+      </GameGroup>
       <GameGroup title="Game Jams" games={jamGames} carousel>
         <a class="games-link" href={site.links.itch} rel="noreferrer">itch.io</a>
       </GameGroup>

@@ -1,6 +1,7 @@
 ---
 title: "Interdimensional Grocery Store"
 image: /images/jams/interdimensional-grocery-store.jpg
+screenshot: /images/jams/screenshots/interdimensional-grocery-store.jpg
 url: https://hannakessler.itch.io/interdimensional-grocery-store
 tags: [6 People, 7 Days, Unity]
 linkText: Download it here!

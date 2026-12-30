@@ -1,6 +1,7 @@
 ---
 title: "Knucklebones"
 image: /images/jams/knucklebones.jpg
+screenshot: /images/jams/screenshots/knucklebones.jpg
 url: https://hannakessler.itch.io/knucklebones
 tags: [3 People, 48 hours, Unity]
 linkText: Play it here!
